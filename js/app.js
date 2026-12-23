@@ -1,6 +1,7 @@
 // «Ритм» у браузері: екрани, стан, сповіщення.
 import * as X from './data.js';
 import { createWeather, skyIcon } from './weather.js';
+import { createHero, fall } from './hero.js';
 import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
 import { transportMap, shelterMap } from './map.js';
@@ -16,7 +17,7 @@ const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 /* ───────── Стан: налаштування й графіки зберігаються лише в цьому браузері ───────── */
 const DEFAULTS = {
   queue: '1.1', places: [], versions: {}, fetchedAt: 0, noToday: false, grid: [], onboarded: false,
-  theme: 'dark', accent: 0, amoled: true, glass: true, reportsOn: false, reports: [],
+  theme: 'dark', sky: 'auto', accent: 0, amoled: true, glass: true, reportsOn: false, reports: [],
   order: { home: ['now', 'hero', 'news', 'prices', 'phones', 'events', 'cinema', 'version', 'currency'], city: ['alert', 'grid', 'transport', 'cinema', 'games'] },
   notify: false, nLight: true, lead: 15, nChanges: true, nEmergency: true, nAlerts: true, nMorning: false, nTomorrow: true, nNews: false,
   quiet: false, quietFrom: 23, quietTo: 7, pending: [], sent: {}, lastAlert: null, lastNews: 0,
@@ -49,6 +50,7 @@ const I = {
   sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400', moon: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z', cloud: 'M7 18.500a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18.500z',
   rain: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500', snow: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8 19v.01M12 18v.01M16 19v.01M10 21.500v.01M14 21.500v.01', fog: 'M7 14a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 14zM5 17.500h14M8 20.500h8', storm: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M13 12l-3 4.500h4L11.500 21', wind: 'M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7',
   check: 'm5 12.500 4.500 4.500L19 7.500', move: 'M12 3v18M3 12h18M9.500 5.500 12 3l2.500 2.500M9.500 18.500 12 21l2.500-2.500M5.500 9.500 3 12l2.500 2.500M18.500 9.500 21 12l-2.500 2.500',
+  nosky: 'M7 18.500a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18.500zM4 4l16 17',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'
 };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -344,16 +346,6 @@ function alertTile() {
   return a.active ? [esc(a.threat || a.kind), `${a.place}${a.since ? ' · з ' + a.since : ''}`, a.level === 'yellow' ? 't-warn' : 't-danger'] : ['Немає', 'у Полтаві спокійно', 't-ok'];
 }
 const online = () => Object.values(D.transport.data || {}).reduce((a, b) => a + b, 0);
-function nowCard() {
-  const w = D.weather.data, [av, as, ac] = alertTile(), tr = D.transport;
-  const row = (i, l, v, s, c = '', to = '') => { const h = `${ic(i, 'acc')}<span>${l}<small>${esc(s)}</small></span><strong class="${c}">${v}</strong>`; return to ? go(to, h + ic('right'), 'item') : `<div class="item">${h}</div>`; };
-  const h = kyiv().h, sky = w ? skyIcon(w.text, w.night) : 'cloud';
-  const none = D.weather.error ? 'немає даних' : 'завантажую…';
-  const hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Добрий день' : 'Добрий вечір', date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' });
-  return card(`<div><p class="muted">${date}</p><h2 class="hello">${hello}, Полтаво</h2>${go('pohoda', `${ic(sky)}<b>${w ? `${w.temp}°` : '—'}</b><p>${w ? `${w.text}<br><small>відчувається як ${w.feels}°</small>` : none}</p><span class="vh">Детальний прогноз</span>${ic('right')}`, 'wx')}</div>
-    <div>${row('warn', 'Тривога', av, as, ac, 'ukryttia')}${row('wind', 'Повітря', w?.air || '—', w?.aqi != null ? `індекс ${w.aqi}` : none, w?.airTone ? 't-' + w.airTone : '')}
-    ${row('bus', 'Транспорт', tr.data ? online() : '—', tr.data ? 'машин на лінії' : tr.error ? 'немає зв\'язку' : 'завантажую…', '', 'transport')}</div>`, 'today');
-}
 const num = n => n.toFixed(2).replace('.', ',');
 const currency = () => { const c = D.currency.data; return card(head('chart', 'Курс НБУ', c ? `<small>${esc(c.date)}</small>` : '') + (c ? `<div class="money"><p><small>Долар</small><b>${num(c.usd)}</b></p><p><small>Євро</small><b>${num(c.eur)}</b></p></div>` : D.currency.error ? '<p class="muted">Курс зараз недоступний.</p>' : '<div class="skel"></div>')); };
 const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -396,8 +388,9 @@ const P = createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, hours, 
 const C = createPrices({ S, esc, ic, card, head, more,
  paint: () => paint(), save });
 const W = createWeather({ D, ic, card, head, fail });
-const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: nowCard, currency, alert: alertCard, grid: gridCard, transport: transportCard, cinema: cinemaCard, games: gamesCard };
-const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Полтава зараз', currency: 'Курс валют', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', alert: 'Тривога й укриття', grid: 'Укренерго', transport: 'Транспорт', cinema: 'Кіно', games: 'Ігри' };
+const H = createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint: () => paint() });
+const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: H.view, currency, alert: alertCard, grid: gridCard, transport: transportCard, cinema: cinemaCard, games: gamesCard };
+const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Вітання й фото міста', currency: 'Курс валют', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', alert: 'Тривога й укриття', grid: 'Укренерго', transport: 'Транспорт', cinema: 'Кіно', games: 'Ігри' };
 
 /* ───────── Екрани ───────── */
 const wide = matchMedia('(min-width: 900px)');
@@ -607,6 +600,7 @@ function screen() {
     dopomoha: { nav: 'dopomoha', title: 'Допомога', html: v.dopomoha }, menu: { nav: 'menu', title: 'Усі розділи', html: v.menu }, nal: { nav: 'nal', title: 'Налаштування', html: viewSettings }
   }[a] || { nav: '', html: viewHome };
 }
+const SKIES = [['auto', 'за погодою', 'cloud'], ['snow', 'сніг', 'snow'], ['rain', 'дощ', 'rain'], ['off', 'вимкнено', 'nosky']];
 const IN_TABS = ['', 'novyny', 'tsiny', 'poltava'];
 function paint() {
   const sc = screen(), a = S.onboarded ? analyze(S.queue) : null, al = alertNow();
@@ -616,6 +610,15 @@ function paint() {
   $('#edit').hidden = !home; $('#edit').setAttribute('aria-pressed', editing);
   put($('#edit'), ic(editing ? 'check' : 'edit'));
   document.documentElement.toggleAttribute('data-editing', editing);
+  const w = D.weather.data, dot = al ? (al.active ? 'off' : 'on') : '';
+  $('#wx').hidden = !w;
+  if (w) put($('#wx'), `${ic(skyIcon(w.text, w.night))}<b>${w.temp}°</b><i class="${dot}"></i><span class="vh">${w.text}. Тривога: ${al ? (al.active ? 'є' : 'немає') : 'невідомо'}. Прогноз погоди</span>`);
+  const [, skyName, skyIc] = SKIES.find(x => x[0] === S.sky) || SKIES[0];
+  $('#sky').hidden = !home; $('#sky').setAttribute('aria-label', `Опади на тлі: ${skyName}. Змінити`); $('#sky').title = `Опади на тлі: ${skyName}`;
+  put($('#sky'), ic(skyIc));
+  // «За погодою»: те, що йде надворі; коли сухо, взимку — сніг, в інші пори — нічого.
+  const real = w && { rain: 'rain', storm: 'rain', snow: 'snow' }[skyIcon(w.text)], winter = [12, 1, 2].includes(+kyiv().iso.slice(5, 7));
+  fall(S.sky === 'off' ? '' : S.sky === 'snow' || S.sky === 'rain' ? S.sky : real || (winter ? 'snow' : ''));
   put($('#queue'), `<i class="${a ? (a.off ? 'off' : 'on') : ''}"></i><span class="vh">${a ? (a.off ? 'Світла немає' : 'Світло є') : 'Світло'}: </span>${esc(qName(S.queue))}`);
   put($('#crumb'), sc.title ? `${sc.back != null ? `<a class="back" href="#/${sc.back}">${ic('left')}Назад</a>` : ''}<h1>${sc.title}</h1>${sc.edit ? `<button class="icon box" data-act="edit" aria-pressed="${editing}" aria-label="Змінити плитки">${ic(editing ? 'check' : 'edit')}</button>` : ''}` : '<h1 class="vh">Ритм — портал Полтави</h1>');
   put($('#alarm'), al?.active ? `<a class="alarm ${al.level}" href="#/ukryttia">${ic('warn')}<span><b>${esc(al.kind)}${al.threat ? `: ${esc(al.threat.toLowerCase().replace('міг-31к', 'МіГ-31К'))}` : ''}${al.since ? ` · з ${al.since}` : ''}</b>${esc(al.place)}. Пройдіть у найближче укриття.</span>${ic('right')}</a>` : '');
@@ -821,7 +824,10 @@ const ACT = {
   async refresh() { tipSeed++; await run('schedule'); toast(D.schedule.error ? 'Джерела графіка не відповідають. Показую збережений графік.' : 'Графік оновлено'); },
   queues: pickQueue, close: closeDialog, addPlace: () => addPlace(), pick: v => (dialog ? dialog.pick(v) : setQueue(v)), addr: v => dialog?.addr(v), savePlace: () => dialog?.save(),
   address() { const from = dialog; const found = from?.found?.bind(from); address(found || ((q) => { setQueue(q); closeDialog(); toast(`Обрано чергу ${q}`); })); },
-  edit() { editing = !editing; undo = null; if (editing) scrollTo(0, 0); paint(); }, grab() {},
+  sky() { const i = SKIES.findIndex(x => x[0] === S.sky), next = SKIES[(i + 1) % SKIES.length]; S.sky = next[0]; save(); paint(); toast(`Опади на тлі: ${next[1]}${calm.matches && next[0] !== 'off' ? '. Анімацію вимкнено в налаштуваннях пристрою' : ''}`); },
+  season(v) { H.season(v); },
+  edit() { editing
+ = !editing; undo = null; if (editing) scrollTo(0, 0); paint(); }, grab() {},
   resetTiles(area) { undo = { order: S.order, hidden: S.hidden }; glide(() => { S.order = { ...S.order, [area]: DEFAULTS.order[area] }; S.hidden = S.hidden.filter(k => !k.startsWith(area + ':')); }); },
   undoTiles() { const u = undo; undo = null; if (u) glide(() => Object.assign(S, u)); },
   day(v) { day = v; paint(); }, past() { pastOpen = !pastOpen; paint(); }, grid() { gridOpen = !gridOpen; paint(); }, cinemaDay(v) { cinemaDay = v; paint(); },

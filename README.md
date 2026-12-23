@@ -96,7 +96,9 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | Версії застосунку | [GitHub](https://github.com/n1xeooo/ritm/releases) |
 | Погода й повітря | [Open-Meteo](https://open-meteo.com) |
 | Курси | [НБУ](https://bank.gov.ua) |
-| Мапа, заклади | [OpenStreetMap](https://www.openstreetmap.org/copyright) |
+| Фото міста | Вікісховище, CC BY-SA, зменшено й обрізано: [Alina Kvasha](https://commons.wikimedia.org/?curid=92618134), [Batsv](https://commons.wikimedia.org/?curid=25913701), [Alexostrov](https://commons.wikimedia.org/?curid=21355599), [Lahgo](https://commons.wikimedia.org/?curid=59454882) |
+| Мапа, заклади |
+ [OpenStreetMap](https://www.openstreetmap.org/copyright) |
 
 Ціни беруться з каталогів, які магазини можуть змінити без попередження; на полиці ціна може відрізнятися. АТБ показує загальний каталог, без вибору міста; його пошук закрито для роботів, тож сайт переглядає розділи каталогу, які підходять до запиту.
 
