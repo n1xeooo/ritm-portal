@@ -5,10 +5,10 @@
 Портал проєкту [«Ритм»](https://github.com/n1xeooo/ritm): онлайн-версія застосунку, міські розділи, завантаження для Android і допомога.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="200" alt="Головна: скільки лишилося до вимкнення, шкала дня і зведення по місту">
-  <img src="docs/screenshots/schedule.png" width="200" alt="Графік на сьогодні: шкала дня та інтервали">
-  <img src="docs/screenshots/city.png" width="200" alt="Полтава: тривога й укриття, Укренерго, транспорт">
-  <img src="docs/screenshots/transport.png" width="200" alt="Транспорт: маршрути й кількість машин на лінії">
+  <img src="docs/screenshots/home.png" width="200" alt="Головна: тривога, погода, повітря, транспорт і світло за чергою">
+  <img src="docs/screenshots/prices.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO за літр">
+  <img src="docs/screenshots/schedule.png" width="200" alt="Світло: циферблат на 24 години з відліком">
+  <img src="docs/screenshots/city.png" width="200" alt="Місто: загроза, укриття та стан енергосистеми">
 </p>
 
 ## Можливості
