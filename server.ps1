@@ -12,6 +12,8 @@ $handler = {
   $gps = 'https://gps.poltava.ua/'
   # Silpo stores in Poltava, same order as in worker.js.
   $silpo = @('1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-d5cf071d641d', '1edb736b-f3e3-68ec-9f84-73524574f50b', '1ef5671c-11ba-692a-b390-0d58805ea694')
+  # ATB stores in Poltava, same order as in worker.js.
+  $atb = @(442, 310, 960, 630)
   $api = @{
     'light' = 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo'
     'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
@@ -50,6 +52,7 @@ $handler = {
       $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', [Uri]::EscapeDataString($id)).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('{3}', $silpo[$branch]).Replace('?page=1', '')
 )
       if ($goods) { $rq.Headers['Accept-Language'] = 'uk' }
+      if ($name -eq 'goods/atb') { $rq.Headers['Cookie'] = "nstore_id=$($atb[$branch])" }
       if ($name -eq 'light') {
         # The key is kept in .dev.vars (not in git): LAPKA_API_KEY=lpk_live_...
         $vars = Join-Path $root '.dev.vars'; $key = ''

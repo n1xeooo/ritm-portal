@@ -5,6 +5,8 @@ const GOODS = /^[a-z0-9-]{3,60}$/, TRACK = /^pt_(trol|bus)\d{1,3}$/, WORDS = /^[
 // Сільпо, Полтава: вул. Європейська, 60А; вул. Мазепи, 45/4; просп. Миру, 30А; пл. Павленківська, 3. У решті полтавських магазинів онлайн-каталог майже порожній.
 const SILPO = ['1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-d5cf071d641d', '1edb736b-f3e3-68ec-9f84-73524574f50b', '1ef5671c-11ba-692a-b390-0d58805ea694'];
 const silpo = (branch, page) => `https://sf-ecom-api.silpo.ua/v1/uk/branches/${SILPO[branch]}/products?limit=100&offset=${(page - 1) * 100}&deliveryType=SelfPickup`;
+// АТБ, Полтава: вул. Європейська, 28а; вул. Чураївни, 2б; шосе Київське, 84Б; вул. Героїв ОУН, 2/1. Ціни в місті однакові, а набір товарів різний; ці чотири разом мають майже все.
+const ATB = [442, 310, 960, 630];
 const ROUTES = {
   // Графіки світла; ключ — у секреті LAPKA_API_KEY, до браузера він не потрапляє. Немає ключа — сайт бере графік обленерго.
   light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: 60, key: 'LAPKA_API_KEY' },
@@ -21,7 +23,7 @@ const ROUTES = {
   'events/karabas': { url: () => 'https://poltava.karabas.com/', ttl: 3600, trim: 'ld' },
   'events/concert': { url: () => 'https://concert.ua/uk/catalog/poltava/all-categories', ttl: 3600, trim: 'ld' },
   // Ціни: сторінка каталогу (id) однієї з трьох мереж. Сільпо — чотири магазини Полтави (branch), METRO — Полтава.
-  'goods/atb': { url: (id, p) => `https://www.atbmarket.com/catalog/${id}${p > 1 ? '?page=' + p : ''}`, ttl: 3600, trim: 'atb', id: GOODS },
+  'goods/atb': { url: (id, p) => `https://www.atbmarket.com/catalog/${id}${p > 1 ? '?page=' + p : ''}`, ttl: 3600, trim: 'atb', id: GOODS, cookie: b => `nstore_id=${ATB[b]}` },
   'goods/silpo': { url: (id, p, b) => `${silpo(b, p)}&includeChildCategories=true&category=${id}`, ttl: 3600, id: GOODS },
   'goods/metro': { url: (id, p) => `https://stores-api.zakaz.ua/stores/48215625/categories/${id}/products/?per_page=100&page=${p}`, ttl: 3600, id: GOODS },
   // Пошук за назвою; АТБ свій пошук роботам не дозволяє, тому його тут немає.
@@ -58,12 +60,12 @@ export default {
     const rule = route.q ? WORDS : route.id, id = rule ? url.searchParams.get(route.q ? 'q' : 'id') || '' : '';
     if (rule && !rule.test(id)) return fail(400, 'Невідомий запит');
     const page = Math.min(12, Math.max(1, url.searchParams.get('page') | 0));
-    const branch = name.endsWith('/silpo') ? Math.min(SILPO.length - 1, Math.max(0, url.searchParams.get('branch') | 0)) : 0;
+    const branch = /\/(silpo|atb)$/.test(name) ? Math.min(3, Math.max(0, url.searchParams.get('branch') | 0)) : 0;
 
     // Спільний кеш: скільки б людей не відкрило сайт, джерело отримує приблизно один запит за ttl секунд.
     const cache = caches.default;
     // v — версія формату відповіді: змінили формат — збільшіть і тут, і в js/prices.js, щоб не прийшли старі дані з кешу.
-    const key = new Request(`${url.origin}/api/${name}?id=${encodeURIComponent(id)}&branch=${branch}&page=${page}&v=2`);
+    const key = new Request(`${url.origin}/api/${name}?id=${encodeURIComponent(id)}&branch=${branch}&page=${page}&v=3`);
 
     const hit = await cache.match(key);
     if (hit) return hit;
@@ -71,7 +73,7 @@ export default {
     try {
       const r = await fetch(route.url(id, page, branch)
 , {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk', ...(route.key && { Authorization: `Bearer ${env[route.key]}` }) }, signal
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk', ...(route.cookie && { Cookie: route.cookie(branch) }), ...(route.key && { Authorization: `Bearer ${env[route.key]}` }) }, signal
 : AbortSignal.timeout(25000)
       });
       if (!r.ok) return fail(502, 'Джерело відповіло ' + r.status);

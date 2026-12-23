@@ -34,18 +34,19 @@ export function createVenues({ D, esc, ic, card, openText, paint, toast }) {
   let group = 'cafe', q = '', open = false, me = null, busy = false, shown = 24;
   const ext = (url, html, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
   function row(p, all) {
-    const now = isOpen(p.h), what = [all ? ONE[p.k] : '', ...(p.c || []).map(c => CUISINE[c]).filter(Boolean)].filter(Boolean), dist = me ? km(me, p) : 0;
-    const state = now === true ? '<span class="t-ok">Відчинено</span>' : now === false ? '<span class="t-danger">Зачинено</span>' : '';
+    const now = p.x ? null : isOpen(p.h), what = [all ? ONE[p.k] : '', ...(p.c || []).map(c => CUISINE[c]).filter(Boolean)].filter(Boolean), dist = me ? km(me, p) : 0;
+    // x — на Google Картах заклад позначено як тимчасово закритий.
+    const state = p.x ? '<span class="t-warn">Тимчасово зачинено</span>' : now === true ? '<span class="t-ok">Відчинено</span>' : now === false ? '<span class="t-danger">Зачинено</span>' : '';
     const tel = p.p && p.p.split(/[;,]/)[0].trim();
     return `<article class="venue"><h3>${esc(p.n)}</h3><p class="muted">${[...new Set(what)].map((w, i) => (i ? w : w[0].toUpperCase() + w.slice(1))).join(', ') || ONE[p.k]}${me ? ` · ${dist < 1 ? `${Math.round(dist * 100) * 10} м` : `${dist.toFixed(1).replace('.', ',')} км`}` : ''}</p>
-      <p>${esc(p.a) || 'Адреса — на Google Картах'}</p>${p.h ? `<p class="small">${[state, esc(openText(p.h))].filter(Boolean).join(' · ')}</p>` : ''}
+      <p>${esc(p.a) || 'Адреса — на Google Картах'}</p>${p.h || p.x ? `<p class="small">${[state, !p.x && esc(openText(p.h))].filter(Boolean).join(' · ')}</p>` : ''}
       <div class="row">${ext(gmaps(p), `${ic('pin')}Google Карти`, 'chip')}${tel ? `<a class="chip" href="tel:${esc(tel.replace(/[^\d+]/g, ''))}">${ic('phone')}Телефон</a>` : ''}${p.w ? ext(p.w, /instagram/.test(p.w) ? 'Instagram' : /facebook/.test(p.w) ? 'Facebook' : 'Сайт', 'chip') : ''}</div></article>`;
   }
   function list() {
     const d = D.venues.data;
     if (!d) return card(D.venues.error ? '<p class="muted">Список закладів не завантажився. Оновіть сторінку.</p>' : '<div class="skel"></div>');
     const need = normalize(q);
-    const found = d.list.filter(p => (need ? normalize([p.n, p.a, ONE[p.k], NAMES[p.k], ...(p.c || []).map(c => CUISINE[c] || '')].join(' ')).includes(need) : p.k === group) && (!open || isOpen(p.h) === true));
+    const found = d.list.filter(p => (need ? normalize([p.n, p.a, ONE[p.k], NAMES[p.k], ...(p.c || []).map(c => CUISINE[c] || '')].join(' ')).includes(need) : p.k === group) && (!open || (!p.x && isOpen(p.h) === true)));
     if (me) found.sort((a, b) => km(me, a) - km(me, b));
     // Без відстані спершу ті, про кого більше відомо: адреса, години, телефон.
     else found.sort((a, b) => (!!b.h + !!b.a + !!b.p + !!b.w) - (!!a.h + !!a.a + !!a.p + !!a.w) || a.n.localeCompare(b.n, 'uk'));
@@ -55,7 +56,7 @@ export function createVenues({ D, esc, ic, card, openText, paint, toast }) {
   const view = () => `<label class="field find">Назва, вулиця або кухня<input type="search" data-live="venue" value="${esc(q)}" placeholder="Піца, Соборності, кава" autocomplete="off"></label>
     <div class="scroll">${GROUPS.map(([k, n]) => `<button class="chip" data-act="venueKind" data-v="${k}" aria-pressed="${!q && k === group}">${n}</button>`).join('')}</div>
     <div class="row"><button class="chip" data-act="venueOpen" aria-pressed="${open}">Відчинено зараз</button><button class="chip" data-act="venueNear" aria-pressed="${!!me}">${ic('pin')}${busy ? 'Визначаю…' : 'Найближчі до мене'}</button></div>
-    <div id="results">${list()}</div><p class="foot">Заклади: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">учасники OpenStreetMap</a>${D.venues.data ? `, ${D.venues.data.date.split('-').reverse().join('.')}` : ''}. Години можуть бути неактуальні, особливо у свята й під час відключень. Ваше місце нікуди не надсилається.</p>`;
+    <div id="results">${list()}</div><p class="foot">Заклади: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">учасники OpenStreetMap</a>${D.venues.data ? `, ${D.venues.data.date.split('-').reverse().join('.')}` : ''}. Години можуть бути неактуальні, особливо у свята й під час відключень. Тимчасово зачинені позначено за Google Картами${D.venues.data ? ` станом на ${D.venues.data.date.split('-').reverse().join('.')}` : ''}. Ваше місце нікуди не надсилається.</p>`;
   return {
     view,
     live(v) { q = v; shown = 24; const el = document.querySelector('#results'); if (el) el.innerHTML = list(); },

@@ -59,8 +59,8 @@ const READ = {
 /** Скільки сторінок у розділі чи пошуку; для АТБ це число сервер пише першим рядком. */
 const PAGES = { silpo: t => Math.ceil(JSON.parse(t).total / 100), metro: t => Math.ceil(JSON.parse(t).count / 100), atb: t => +t.match(/^#pages\t(\d+)/)?.[1] };
 const MAX_PAGES = 12;
-/** «Сільпо» віддає каталог лише окремого магазину, тож питаємо чотири полтавські (адреси — у worker.js). */
-const BRANCHES = { silpo: [0, 1, 2, 3] };
+/** «Сільпо» й АТБ віддають каталог лише окремого магазину, тож питаємо по чотири полтавські (адреси — у worker.js). */
+const BRANCHES = { silpo: [0, 1, 2, 3], atb: [0, 1, 2, 3] };
 /** Той самий товар із кількох магазинів мережі: беремо той, що в наявності, а з них — дешевший. */
 function merge(lists) {
   const by = new Map();
@@ -69,7 +69,7 @@ function merge(lists) {
 }
 /** Усі сторінки: перша каже, скільки їх, решту беремо по три одночасно. first — показати початок, gap — якоїсь сторінки так і не дочекалися. */
 async function loadPages(name, path, first, gap) {
-  const page = async (b, n) => { const t = await text(`${path}&branch=${b}&page=${n}&v=2`); return [READ[name](t), PAGES[name](t) || 1]; };
+  const page = async (b, n) => { const t = await text(`${path}&branch=${b}&page=${n}&v=3`); return [READ[name](t), PAGES[name](t) || 1]; };
   const twice = (b, n) => page(b, n).catch(() => page(b, n));
   const branches = BRANCHES[name] || [0], starts = await Promise.allSettled(branches.map(b => twice(b, 1)));
   if (starts.every(r => r.reason)) throw starts[0].reason;
@@ -250,7 +250,7 @@ export function createPrices({ S, esc, ic, card, head, more, paint, save }) {
     const hint = q.trim() && complete(q), chips = hint?.guess ? `<div class="scroll" role="group" aria-label="Підказки">${[hint.word, ...hint.more].map((w, i) => `<button class="chip" data-act="priceWord" data-v="${esc(w)}" aria-pressed="${!i}">${esc(w)}</button>`).join('')}</div>` : '';
     const tops = SHOPS.map(([s]) => best(cat, s)), ready = !G[cat].busy && tops.filter(Boolean).length > 1, min = mins(tops.map(p => p?.per)), twins = same();
     const failed = SHOPS.filter(([s]) => list(cat, s) === null).map(s => s[1]);
-    return `${chips}${KINDS[cat] ? card(table(KINDS[cat])) : `<div class="three tops">${SHOPS.map(([s, name], i) => { const p = tops[i]; return p ? link(p, `<div class="line"><span>${name}</span>${ready && p.per === min ? '<em>Найвигідніше</em>' : ''}</div><p class="sum">${money(p.price)} грн<small>${p.kilo ? 'за кг' : perUnit(p)}</small></p><div class="pick">${photo(p)}<span>${esc(fullTitle(p))}</span></div>`, `card${ready && p.per === min ? ' win' : ''}`) : card(`<div class="line"><span>${name}</span></div>${waiting(cat, s) ? '<div class="skel"></div>' : `<p class="muted">${list(cat, s) === null ? 'Магазин зараз не відповідає.' : list(cat, s).some(p => !p.gone) ? 'Схожі товари є у списку нижче.' : list(cat, s).length ? 'Зараз немає в наявності.' : 'Такого товару немає.'}</p>`}`); }).join('')}</div>`}
+    return `${chips}${KINDS[cat] ? card(table(KINDS[cat])) : `<div class="three tops">${SHOPS.map(([s, name], i) => { const p = tops[i]; return p ? link(p, `<div class="line"><span>${name}</span>${ready && p.per === min ? '<em>Найвигідніше</em>' : ''}</div><p class="sum">${money(p.price)} грн<small>${p.kilo ? 'за кг' : perUnit(p)}</small></p><div class="pick">${photo(p)}<span>${esc(fullTitle(p))}</span></div>`, `card${ready && p.per === min ? ' win' : ''}`) : card(`<div class="line"><span>${name}</span></div>${waiting(cat, s) ? '<div class="skel"></div>' : `<p class="muted">${list(cat, s) === null ? 'Магазин зараз не відповідає.' : list(cat, s).some(p => !p.gone) ? 'Схожі товари є у списку нижче.' : list(cat, s).length ? 'Зараз немає в наявності.' : 'В онлайн-каталозі такого немає.'}</p>`}`); }).join('')}</div>`}
       ${failed.length && !G[cat].busy ? `<p class="row"><button class="btn soft" data-act="priceRetry">Спробувати ще раз: ${failed.join(', ')}</button></p>` : ''}
       ${twins.length ? card(`${head('swap', 'Однаковий товар у різних магазинах')}<div class="twins">${twins.slice(0, 12).map(g => `<div class="twin">${photo(g.find(p => p.img) || g[0])}<div><b>${esc(fullTitle(g[0]))}</b><p>
 ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g[0].price === g[1].price ? '' : 'low')).join('')}</p></div></div>`).join('')}</div>`) : ''}
@@ -268,7 +268,7 @@ ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g
   }
   const view = () => `<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : viewBasket()}
     <p class="foot">Ціни з онлайн-каталогів, оновлюються раз на годину: Сільпо — найнижча ціна серед магазинів Полтави, METRO — Полтава,
- АТБ — загальний каталог без вибору міста; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
+ АТБ — магазини Полтави; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
 
   return {
     card: pricesCard, view, wantHome: () => new Set(HOME.map(b => b.cat)).forEach(need),
