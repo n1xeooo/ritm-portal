@@ -19,7 +19,7 @@ const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const DEFAULTS = {
   queue: '1.1', places: [], versions: {}, fetchedAt: 0, noToday: false, grid: [], onboarded: false,
   theme: 'dark', sky: 'auto', accent: 0, amoled: true, glass: true, reportsOn: false, reports: [],
-  order: { home: ['now', 'hero', 'news', 'prices', 'phones', 'events', 'cinema', 'version', 'currency'] },
+  order: { home: ['now', 'hero', 'news', 'prices', 'phones', 'events', 'cinema', 'version'] },
   notify: false, nLight: true, lead: 15, nChanges: true, nEmergency: true, nAlerts: true, nMorning: false, nTomorrow: true, nNews: false,
   quiet: false, quietFrom: 23, quietTo: 7, pending: [], sent: {}, lastAlert: null, lastNews: 0,
   watch: null, watchLast: null, sensorOn: false, sensorTopic: null, compare: '', promoHiddenAt: 0, hidden: [], basket: BASKET_DEFAULT
@@ -350,7 +350,8 @@ function alertTile() {
 }
 const online = () => Object.values(D.transport.data || {}).reduce((a, b) => a + b, 0);
 const num = n => n.toFixed(2).replace('.', ',');
-const currency = () => { const c = D.currency.data; return card(head('chart', 'Курс НБУ', c ? `<small>${esc(c.date)}</small>` : '') + (c ? `<div class="money"><p><small>Долар</small><b>${num(c.usd)}</b></p><p><small>Євро</small><b>${num(c.eur)}</b></p></div>` : D.currency.error ? '<p class="muted">Курс зараз недоступний.</p>' : '<div class="skel"></div>')); };
+/** Курс НБУ — тонкий рядок біля цін; поки даних немає, місця не займає. */
+const rates = () => { const c = D.currency.data; return c ? `<p class="rates"><span>Курс НБУ<span class="vh"> на ${esc(c.date)}</span></span><b><i aria-hidden="true">$</i><span class="vh">Долар </span>${num(c.usd)}</b><b><i aria-hidden="true">€</i><span class="vh">Євро </span>${num(c.eur)}</b></p>` : ''; };
 const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Ненав'язливо: одна картка внизу головної; закрили — не показуємо 60 днів. На iPhone застосунку немає. */
 const promo = () => (ios || Date.now() - S.promoHiddenAt < 60 * DAY ? '' : card(`<img src="img/icon.svg" alt="" width="44" height="44"><div><b>«Ритм» для Android</b><p>Нагадає про світло й тривогу, навіть коли браузер закрито. Віджети, без реклами, безкоштовно.</p>
@@ -384,13 +385,13 @@ function cinemaCard() {
 }
 const gamesCard = () => link('ihry', 'play', 'Ігри', 'Скоротати час без світла', 'Працюють без інтернету');
 const P = createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, hours, count, qName, ios, paint: () => paint() });
-const C = createPrices({ S, esc, ic, card, head, more,
+const C = createPrices({ S, esc, ic, card, head, more, rates,
  paint: () => paint(), save });
 const W = createWeather({ D, ic, card, head, fail });
 const V = createVenues({ D, esc, ic, card, openText: P.openText, paint: () => paint(), toast: t => toast(t) });
 const H = createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint: () => paint() });
-const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: H.view, currency, cinema: cinemaCard };
-const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Вітання й фото міста', currency: 'Курс валют', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', cinema: 'Кіно' };
+const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: H.view, cinema: cinemaCard };
+const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Вітання й фото міста', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', cinema: 'Кіно' };
 
 /* ───────── Екрани ───────── */
 const wide = matchMedia('(min-width: 900px)');

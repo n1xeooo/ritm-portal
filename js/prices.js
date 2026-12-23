@@ -115,7 +115,7 @@ function unitOf(p) {
 }
 const money = n => n.toFixed(2).replace('.', ',');
 
-export function createPrices({ S, esc, ic, card, head, more, paint, save }) {
+export function createPrices({ S, esc, ic, card, head, more, rates, paint, save }) {
   const G = {};
   const wait = [];
   let cat = 'moloko', shop = '', q = '', shown = 24, mode = 'cat', active = 0, timer = 0;
@@ -219,7 +219,7 @@ export function createPrices({ S, esc, ic, card, head, more, paint, save }) {
     }).join('')}</tbody>${foot}</table>`;
   }
   const HOME = ['Молоко', 'Яйця', 'Хліб', 'Олія', 'Цукор'].map(n => BASKET.find(b => b.id === n));
-  const pricesCard = () => card(`${head('cart', 'Де дешевше', more('tsiny', 'Усі ціни'))}${table(HOME)}<p class="muted small">Найнижча ціна в гривнях за вказану кількість.</p>`
+  const pricesCard = () => card(`${head('cart', 'Де дешевше', more('tsiny', 'Усі ціни'))}${table(HOME)}<p class="muted small">Найнижча ціна в гривнях за вказану кількість.</p>${rates()}`
 );
 
 
@@ -266,7 +266,7 @@ ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g
     return `<div class="cols2"><div class="col">${card(`${head('cart', 'Що купуємо')}<div class="row">${BASKET.map(b => `<button class="chip" data-act="basket" data-v="${b.id}" aria-pressed="${S.basket.includes(b.id)}">${b.name}</button>`).join('')}</div>`)}</div>
       ${card(rows.length ? `${full.length ? `<div role="status"><p class="title">${left ? 'Збираю ціни…' : `Найдешевше: ${who}`}</p><p class="muted">${left ? `Залишилося товарів: ${left}` : `Різниця з найдорожчим — ${money(max - min)} грн`}</p></div>` : '<p class="muted" role="status">Збираю ціни в магазинах…</p>'}${table(rows, foot)}${full.length < rows.length && !left ? '<p class="muted small">У суму входять лише товари, які є в усіх трьох магазинах.</p>' : ''}` : '<p class="muted">Оберіть хоча б один товар.</p>')}</div>`;
   }
-  const view = () => `<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : viewBasket()}
+  const view = () => `${rates()}<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : viewBasket()}
     <p class="foot">Ціни з онлайн-каталогів, оновлюються раз на годину: Сільпо — найнижча ціна серед магазинів Полтави, METRO — Полтава,
  АТБ — магазини Полтави; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
 
