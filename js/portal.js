@@ -22,11 +22,11 @@ const FAQ = [
   ['Що сайт знає про мене?', 'Облікових записів і аналітики немає. Черга, місця й налаштування зберігаються лише у вашому браузері.']
 ];
 
-export function createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, count, qName, paint, ios }) {
+export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, hours, count, qName, paint, ios }) {
   let topic = '', source = '', q = '', shown = 30, evType = '', evShown = 24, kind = 'hospital', placeQ = '', period = 14, histBusy = false, histFail = false, histTried = '';
   const ext = (url, html, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
   const chip = (act, v, name, on) => `<button class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${name}</button>`;
-  const more = (to, text) => go(to, `${text}${ic('right')}`, 'morelink');
+
   const photo = url => (url ? `<span class="ph"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : '');
 
   /* ── Новини ── */
@@ -37,7 +37,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, 
   const newsFail = () => (D.news.data ? '<p class="muted">Свіжих новин немає.</p>' : fail('news', 'Новини не завантажилися.', 'https://suspilne.media/poltava/'));
   function newsCard() {
     const list = D.news.data || [], lead = list.slice(0, 8).find(n => n.image) || list[0];
-    return card(head('news', 'Новини Полтави', more('novyny', 'Усі новини')) + (lead ? `<div class="newsgrid">${cover(lead)}<div class="news">${list.filter(n => n !== lead).slice(0, 5).map(newsRow).join('')}</div></div>` : newsFail()));
+    return card(head('news', 'Новини Полтави', more('novyny', 'Усі новини')) + (lead ? `<div class="newsgrid">${cover(lead)}<div class="news">${list.filter(n => n !== lead).slice(0, 6).map(newsRow).join('')}</div></div>` : newsFail()));
   }
   function newsList() {
     const need = X.normalize(q), list = (D.news.data || []).filter(n => (!topic || n.topic === topic) && (!source || n.source === source) && (!need || X.normalize(n.title).includes(need)));
@@ -122,7 +122,9 @@ export function createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, 
   const notes = r => `<ul class="notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
   const release = r => `<div class="release"><div><b>${esc(r.version)}</b><small>${new Date(r.at).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' })}</small></div>${notes(r)}</div>`;
   const relFail = () => fail('releases', 'Список версій не завантажився.', REPO + '/releases');
-  const versionCard = () => { const r = latest(); return card(head('refresh', 'Що нового в «Ритмі»', more('zastosunok', 'Усі версії')) + (r ? release(r) : relFail())); };
+  const versionCard = () => { const r = latest(); return card(head('refresh', 'Що нового в «Ритмі»', more('zastosunok', 'Усі версії')) + (r ? release(r) : relFail()));
+
+ };
   function viewApp() {
     const r = latest(), feats = [['bell', 'Нагадує, коли закрито', 'Про вимкнення, зміни графіка й тривоги'], ['home', 'Віджети й плитка', 'Таймер на головному екрані та у шторці'], ['share', 'Сповіщення в Telegram', 'Собі або в сімейну групу'], ['refresh', 'Оновлюється сам', 'Пропонує нову версію однією кнопкою']];
     return card(`<div><h2 class="huge2">«Ритм» для Android</h2><p class="muted">Усе, що є на порталі про світло, і нагадування, які приходять без відкритого браузера. Безкоштовно, без реклами та облікових записів.</p>
@@ -133,7 +135,8 @@ export function createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, 
   const viewHelp = () => `<div class="narrow col">${card(FAQ.map(([a, b]) => `<details class="faq"><summary>${a}${ic('down')}</summary><p>${b}</p></details>`).join(''))}
     ${card(`${head('info', 'Не знайшли відповіді?')}<p>Опишіть, що сталося, на сторінці проєкту. Для цього потрібен обліковий запис GitHub.</p><div class="row">${ext(REPO + '-portal/issues/new', 'Помилка на сайті', 'btn soft')}${ext(REPO + '/issues/new/choose', 'Помилка в застосунку', 'btn ghost')}</div>`)}
     ${card(go('nal/pro', `${ic('info', 'acc')}<span>Джерела даних і приватність<small>Звідки інформація та що зберігається</small></span>${ic('right')}`, 'item'))}</div>`;
-  const MENU = [['tsiny', 'cart', 'Ціни', 'Сільпо, АТБ і METRO поруч'], ['svitlo', 'bulb', 'Світло', 'Графік, місця, порівняння'], ['svitlo/statystyka', 'chart', 'Статистика світла', 'Скільки годин без світла'], ['novyny', 'news', 'Новини', 'Полтавські видання'], ['afisha', 'ticket', 'Афіша', 'Концерти, театр, події'], ['kino', 'film', 'Кіно', 'Розклад сеансів'], ['transport', 'bus', 'Транспорт', 'Наживо на мапі'], ['ukryttia', 'home', 'Укриття', 'Мапа й найближчі'], ['dovidnyk', 'phone', 'Довідник', 'Телефони й заклади'], ['ihry', 'play', 'Ігри', 'Працюють без інтернету'], ['zastosunok', 'down', 'Застосунок', 'Завантажити й що нового'], ['dopomoha', 'info', 'Допомога', 'Питання та відповіді'], ['nal', 'sliders', 'Налаштування', 'Черга, сповіщення, вигляд']];
+  const MENU = [['tsiny', 'cart', 'Ціни', 'Сільпо, АТБ і METRO поруч'], ['svitlo', 'bulb', 'Світло', 'Графік, місця, порівняння'], ['svitlo/statystyka', 'chart', 'Статистика світла', 'Скільки годин без світла'], ['novyny', 'news', 'Новини', 'Полтавські видання'], ['pohoda', 'sun', 'Погода', 'По годинах і на тиждень'],
+ ['afisha', 'ticket', 'Афіша', 'Концерти, театр, події'], ['kino', 'film', 'Кіно', 'Розклад сеансів'], ['transport', 'bus', 'Транспорт', 'Наживо на мапі'], ['ukryttia', 'home', 'Укриття', 'Мапа й найближчі'], ['dovidnyk', 'phone', 'Довідник', 'Телефони й заклади'], ['ihry', 'play', 'Ігри', 'Працюють без інтернету'], ['zastosunok', 'down', 'Застосунок', 'Завантажити й що нового'], ['dopomoha', 'info', 'Допомога', 'Питання та відповіді'], ['nal', 'sliders', 'Налаштування', 'Черга, сповіщення, вигляд']];
   const viewMenu = () => card(`<div class="two">${MENU.map(([to, i, t, d]) => go(to, `${ic(i, 'acc')}<span>${t}<small>${d}</small></span>${ic('right')}`, 'item')).join('')}</div>`);
 
   return {

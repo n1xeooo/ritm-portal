@@ -1,5 +1,6 @@
 // «Ритм» у браузері: екрани, стан, сповіщення.
 import * as X from './data.js';
+import { createWeather, skyIcon } from './weather.js';
 import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
 import { transportMap, shelterMap } from './map.js';
@@ -30,7 +31,9 @@ const save = () => { if (!wiped) try { localStorage.setItem('ritm', JSON.stringi
 
 /** Дані з мережі: { data, at, error, busy }. */
 const D = Object.fromEntries(['alerts', 'grid', 'weather', 'currency', 'news', 'transport', 'cinema', 'shelters', 'sensor', 'schedule', 'events', 'releases', 'places'].map(k => [k, {}]));
-let route = '', day = 'today', cinemaDay = null, editing = false, gridOpen = false, pastOpen = false, stopView = null, last = '', tipSeed = Math.random() * 1000 | 0;
+let route = '', day = 'today', cinemaDay = null, editing = false, drag = null, undo = null,
+
+ gridOpen = false, pastOpen = false, stopView = null, last = '', tipSeed = Math.random() * 1000 | 0;
 
 /* ───────── Іконки ───────── */
 const I = {
@@ -45,6 +48,7 @@ const I = {
   ticket: 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v12',
   sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400', moon: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z', cloud: 'M7 18.500a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18.500z',
   rain: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500', snow: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8 19v.01M12 18v.01M16 19v.01M10 21.500v.01M14 21.500v.01', fog: 'M7 14a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 14zM5 17.500h14M8 20.500h8', storm: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M13 12l-3 4.500h4L11.500 21', wind: 'M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7',
+  check: 'm5 12.500 4.500 4.500L19 7.500', move: 'M12 3v18M3 12h18M9.500 5.500 12 3l2.500 2.500M9.500 18.500 12 21l2.500-2.500M5.500 9.500 3 12l2.500 2.500M18.500 9.500 21 12l-2.500 2.500',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'
 };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -113,17 +117,16 @@ const outText = (s, from = 0) => runs(s).filter(r => r.off && r.to > from).map(r
 
 /* ───────── Завантаження ───────── */
 async function refreshSchedule() {
-  const iso = kyiv().iso, next = addDays(iso, 1);
-  const [a, b] = await Promise.allSettled([X.loadSchedule(iso), X.loadSchedule(next)]);
-  if (a.status === 'rejected') throw a.reason;
+  const { iso, source, days } = await X.loadLight(), next = addDays(iso, 1);
   const before = JSON.parse(JSON.stringify({ [iso]: latest(iso)?.q || null, [next]: latest(next)?.q || null }));
-  for (const [date, r] of [[iso, a], [next, b]]) {
-    if (r.status !== 'fulfilled' || !r.value) continue;
-    const list = S.versions[date] ||= [];
-    if (JSON.stringify(list.at(-1)?.q) !== JSON.stringify(r.value)) list.push({ at: Date.now(), q: r.value });
+  for (const [date, q] of [[iso, days[0]], [next, days[1]]]) {
+    if (!q) continue;
+    const list = S.versions[date] ||= [], last = list.at(-1)?.q;
+    // Порядок черг у джерел може відрізнятися, тож порівнюємо самі черги.
+    if (!last || X.QUEUES.some(k => last[k] !== q[k])) list.push({ at: Date.now(), q });
     if (list.length > 20) list.splice(0, list.length - 20);
   }
-  S.noToday = !a.value;
+  S.noToday = !days[0]; S.source = source;
   S.fetchedAt = Date.now();
   const cut = addDays(iso, -14);
   for (const k of Object.keys(S.versions)) if (k < cut) delete S.versions[k];
@@ -284,6 +287,8 @@ async function startSensor() {
 const card = (html, cls = '') => `<section class="card ${cls}">${html}</section>`;
 const head = (icon, text, extra = '') => `<div class="head">${ic(icon)}<h2>${text}</h2>${extra}</div>`;
 const go = (to, html, cls = '') => `<a class="${cls}" href="#/${to}">${html}</a>`;
+/** Кнопка в заголовку картки, що веде до цілого розділу; вигляд — як у застосунку. */
+const more = (to, text) => go(to, `${text}${ic('right')}`, 'morelink');
 const fail = (key, text, url) => (D[key].error ? `<p class="muted">${text} <a href="${url}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : '<div class="skel"></div>');
 
 /** Перший візит: чергу обирають просто на сторінці, решта порталу доступна одразу. */
@@ -292,15 +297,15 @@ const pickCard = () => card(`${head('bulb', 'Коли у вас буде сві�
 function lightCard() {
   const a = S.onboarded ? analyze(S.queue) : null, t = kyiv();
   if (!S.onboarded) return card(`${head('bulb', 'Графік світла', `<button class="icon" data-act="hide" data-v="home:hero" aria-label="Сховати блок «Світло»">${ic('x')}</button>`)}<p class="muted">Якщо потрібно, оберіть свою чергу — тут з'явиться відлік до вимкнення.</p><a class="btn soft" href="#/svitlo">Обрати чергу</a>`, 'light');
-  if (!a) return card(`${head('bulb', esc(qName(S.queue)))}${D.schedule.error || S.fetchedAt ? `<p class="muted">${D.schedule.error ? 'Сайт обленерго не відповідає.' : 'Графіка на сьогодні немає.'}</p>` : '<div class="skel"></div>'}<a class="btn soft" href="#/svitlo">Відкрити графік</a>`);
-  return card(`${head('bulb', esc(qName(S.queue)), go('svitlo', `Графік${ic('right')}`, 'morelink'))}<div><p class="state ${a.off ? 't-danger' : 't-ok'}">${a.off ? 'Світла немає' : 'Світло є'}</p><p>${changeText(a)}</p></div>${a.change ? `<p class="left">${a.off ? 'До увімкнення' : 'До вимкнення'} <strong id="count" role="timer"></strong></p>` : ''}${bar(a.today, t.sec - t.s)}`, 'light');
+  if (!a) return card(`${head('bulb', esc(qName(S.queue)))}${D.schedule.error || S.fetchedAt ? `<p class="muted">${D.schedule.error ? 'Джерела графіка не відповідають.' : 'Графіка на сьогодні немає.'}</p>` : '<div class="skel"></div>'}<a class="btn soft" href="#/svitlo">Відкрити графік</a>`);
+  return card(`${head('bulb', esc(qName(S.queue)), more('svitlo', 'Графік'))}<div><p class="state ${a.off ? 't-danger' : 't-ok'}">${a.off ? 'Світла немає' : 'Світло є'}</p><p>${changeText(a)}</p></div>${a.change ? `<p class="left">${a.off ? 'До увімкнення' : 'До вимкнення'} <strong id="count" role="timer"></strong></p>` : ''}${bar(a.today, t.sec - t.s)}`, 'light');
 }
 function hero() {
   if (!S.onboarded) return pickCard();
   const a = analyze(S.queue), t = kyiv();
-  if (!a && !D.schedule.error && !S.fetchedAt) return card(`<div class="dial"><svg viewBox="-128 -128 256 256" aria-hidden="true"><circle class="track wait" r="100"/></svg></div><div class="info"><div><p class="state">${esc(qName(S.queue))}</p><p class="muted" role="status">Завантажую графік з обленерго…</p></div><div class="skel"></div></div>`, 'hero raised power');
+  if (!a && !D.schedule.error && !S.fetchedAt) return card(`<div class="dial"><svg viewBox="-128 -128 256 256" aria-hidden="true"><circle class="track wait" r="100"/></svg></div><div class="info"><div><p class="state">${esc(qName(S.queue))}</p><p class="muted" role="status">Завантажую графік…</p></div><div class="skel"></div></div>`, 'hero raised power');
   if (!a) {
-    const msg = D.schedule.error ? 'Сайт обленерго не відповідає. Перевірте інтернет — спробуємо ще раз за пів хвилини.'
+    const msg = D.schedule.error ? 'Джерела графіка не відповідають. Перевірте інтернет — спробуємо ще раз за пів хвилини.'
       : S.fetchedAt && S.noToday ? 'Обленерго не опублікувало графік на сьогодні. Можливо, відключень за графіком немає — звіряйтеся з офіційними повідомленнями.' : 'Завантажую графік…';
     return card(`<div class="empty">${ic('bulb', 'big')}<div><b>${esc(qName(S.queue))}</b><p>${msg}</p></div></div>
       <div class="row"><button class="btn soft" data-act="refresh">Оновити</button><button class="btn ghost" data-act="queues">Змінити чергу</button></div>`, 'raised');
@@ -342,10 +347,10 @@ const online = () => Object.values(D.transport.data || {}).reduce((a, b) => a + 
 function nowCard() {
   const w = D.weather.data, [av, as, ac] = alertTile(), tr = D.transport;
   const row = (i, l, v, s, c = '', to = '') => { const h = `${ic(i, 'acc')}<span>${l}<small>${esc(s)}</small></span><strong class="${c}">${v}</strong>`; return to ? go(to, h + ic('right'), 'item') : `<div class="item">${h}</div>`; };
-  const h = kyiv().h, sky = !w ? 'cloud' : (Object.entries({ Ясно: h < 7 || h > 18 ? 'moon' : 'sun', Туман: 'fog', Мряка: 'rain', Дощ: 'rain', Злива: 'rain', Сніг: 'snow', Снігопад: 'snow', Гроза: 'storm' }).find(x => x[0] === w.text)?.[1] || 'cloud');
+  const h = kyiv().h, sky = w ? skyIcon(w.text, w.night) : 'cloud';
   const none = D.weather.error ? 'немає даних' : 'завантажую…';
   const hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Добрий день' : 'Добрий вечір', date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' });
-  return card(`<div><p class="muted">${date}</p><h2 class="hello">${hello}, Полтаво</h2><div class="wx">${ic(sky)}<b>${w ? `${w.temp}°` : '—'}</b><p>${w ? `${w.text}<br><small>відчувається як ${w.feels}°</small>` : none}</p></div></div>
+  return card(`<div><p class="muted">${date}</p><h2 class="hello">${hello}, Полтаво</h2>${go('pohoda', `${ic(sky)}<b>${w ? `${w.temp}°` : '—'}</b><p>${w ? `${w.text}<br><small>відчувається як ${w.feels}°</small>` : none}</p><span class="vh">Детальний прогноз</span>${ic('right')}`, 'wx')}</div>
     <div>${row('warn', 'Тривога', av, as, ac, 'ukryttia')}${row('wind', 'Повітря', w?.air || '—', w?.aqi != null ? `індекс ${w.aqi}` : none, w?.airTone ? 't-' + w.airTone : '')}
     ${row('bus', 'Транспорт', tr.data ? online() : '—', tr.data ? 'машин на лінії' : tr.error ? 'немає зв\'язку' : 'завантажую…', '', 'transport')}</div>`, 'today');
 }
@@ -382,13 +387,15 @@ function cinemaCard() {
   const films = D.cinema.data?.[kyiv().iso], next = films && Object.entries(films).flatMap(([t, s]) => s.map(x => [x.time, t])).filter(x => x[0] >= kyiv().hhmm).sort()[0];
   if (films && next) {
     const now = kyiv().hhmm, soon = Object.entries(films).map(([t, s]) => [t, s.filter(x => x.time >= now).map(x => x.time).sort()]).filter(x => x[1].length).sort((a, b) => (a[1][0] < b[1][0] ? -1 : 1));
-    return card(`${head('film', 'Кіно сьогодні', go('kino', `Усі сеанси${ic('right')}`, 'morelink'))}<div>${soon.slice(0, 3).map(([t, s]) => `<div class="item"><span>${esc(t)}</span><strong>${s.slice(0, 2).join(', ')}</strong></div>`).join('')}</div><small>Multiplex, ТРЦ «Екватор»</small>`);
+    return card(`${head('film', 'Кіно сьогодні', more('kino', 'Усі сеанси'))}<div>${soon.slice(0, 3).map(([t, s]) => `<div class="item"><span>${esc(t)}</span><strong>${s.slice(0, 2).join(', ')}</strong></div>`).join('')}</div><small>Multiplex, ТРЦ «Екватор»</small>`);
   }
   return link('kino', 'film', 'Кіно · Multiplex Екватор', films ? `Сьогодні фільмів: ${Object.keys(films).length}` : D.cinema.error ? 'Розклад не завантажився' : D.cinema.data ? 'Сьогодні сеансів немає' : 'Завантажую…', next ? `Найближчий: ${next[0]} · ${esc(next[1])}` : 'Розклад сеансів');
 }
 const gamesCard = () => link('ihry', 'play', 'Ігри', 'Скоротати час без світла', 'Працюють без інтернету');
-const P = createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, count, qName, ios, paint: () => paint() });
-const C = createPrices({ S, esc, ic, card, head, go, paint: () => paint(), save });
+const P = createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, hours, count, qName, ios, paint: () => paint() });
+const C = createPrices({ S, esc, ic, card, head, more,
+ paint: () => paint(), save });
+const W = createWeather({ D, ic, card, head, fail });
 const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: nowCard, currency, alert: alertCard, grid: gridCard, transport: transportCard, cinema: cinemaCard, games: gamesCard };
 const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Полтава зараз', currency: 'Курс валют', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', alert: 'Тривога й укриття', grid: 'Укренерго', transport: 'Транспорт', cinema: 'Кіно', games: 'Ігри' };
 
@@ -404,11 +411,87 @@ const visible = area => orderOf(area).filter(k => !S.hidden.includes(`${area}:${
 function board(area, extra = []) {
   if (!editing && area === 'home') return `<div class="bento">${[...visible(area).map(k => [k, CARDS[k]()]), ['promo', extra.join('')]].filter(x => x[1]).map(([k, h]) => `<div class="b-${k}">${h}</div>`).join('')}</div>`;
   if (!editing) return columns([...visible(area).map(k => CARDS[k]()), ...extra]);
-  return card(`${head('edit', 'Порядок плиток')}${orderOf(area).map((k, i, l) => `<div class="item${S.hidden.includes(`${area}:${k}`) ? ' dim' : ''}"><span>${NAMES[k]}</span><button class="icon ${S.hidden.includes(`${area}:${k}`) ? '' : 'acc'}" data-act="hide" data-v="${area}:${k}" aria-pressed="${!S.hidden.includes(`${area}:${k}`)}" aria-label="Показувати «${NAMES[k]}»">${ic('eye')}</button>
-    <button class="icon" data-act="move" data-v="${area}:${i}:-1" ${i ? '' : 'disabled'} aria-label="${NAMES[k]}: вище">${ic('up')}</button><button class="icon" data-act="move" data-v="${area}:${i}:1" ${i < l.length - 1 ? '' : 'disabled'} aria-label="${NAMES[k]}: нижче">${ic('down')}</button></div>`).join('')}
-    <button class="btn soft" data-act="edit">Готово</button>`, 'narrow');
+  // Редагування: справжні плитки, але без натискань усередині — лише «сховати» й ручка для перетягування.
+  const tile = k => { const v = `${area}:${k}`; return `<div class="tile-edit b-${k}${drag?.v === v ? ' slot' : ''}" data-tile="${v}"><div class="shake"><div class="hold" inert>${CARDS[k]()}</div>
+    <button class="corner off" data-act="hide" data-v="${v}" aria-label="Сховати «${NAMES[k]}»">${ic('x')}</button><button class="corner grab" data-act="grab" data-v="${v}" aria-label="Перетягнути «${NAMES[k]}». Стрілки на клавіатурі теж рухають плитку">${ic('move')}</button></div></div>`; };
+  const changed = orderOf(area).join() !== DEFAULTS.order[area].join() || S.hidden.some(k => k.startsWith(area + ':'));
+  const tiles = visible(area).map(tile), away = orderOf(area).filter(k => S.hidden.includes(`${area}:${k}`));
+  return card(`<div class="line"><p>Тягніть плитку за кнопку в правому верхньому куті. Хрестик ховає плитку.</p><div class="row">${changed ? `<button class="btn ghost" data-act="resetTiles" data-v="${area}">Скинути</button>` : undo ? `<button class="btn ghost" data-act="undoTiles">Повернути як було</button>` : ''}<button class="btn" data-act="edit">Готово</button></div></div>${away.length ? `<div class="row"><small>Сховані:</small>${away.map(k => `<button class="chip" data-act="hide" data-v="${area}:${k}" aria-label="Повернути «${NAMES[k]}»">${ic('plus')}${NAMES[k]}</button>`).join('')}</div>` : ''}`, 'edit-note')
+    + (area === 'home' ? `<div class="bento">${tiles.join('')}</div>` : columns(tiles));
 }
-const viewHome = () => (S.onboarded && emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]) + (editing ? '' : `<p class="end"><button class="chip" data-act="edit">${ic('edit')}Налаштувати блоки</button></p>`);
+const tilesNow = () => [...document.querySelectorAll('#view [data-tile]')];
+/** Змінює розкладку, а плитки плавно роз'їжджаються на нові місця. */
+function glide(change) {
+  const was = new Map(tilesNow().map(e => [e.dataset.tile, e.getBoundingClientRect()]));
+  change(); save(); paint();
+  for (const e of tilesNow()) {
+    e.getAnimations().forEach(a => a.cancel());
+    const a = was.get(e.dataset.tile), b = e.getBoundingClientRect(), x = a ? a.left - b.left : 0, y = a ? a.top - b.top : 0;
+    if ((x || y) && !calm.matches) e.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+}
+/** Ставить плитку на місце іншої. */
+function placeTile(v, over) {
+  const [area, key] = v.split(':'), l = orderOf(area), to = l.indexOf(over.split(':')[1]), from = l.indexOf(key);
+  if (to < 0 || to === from) return;
+  l.splice(from, 1); l.splice(to, 0, key);
+  undo = null;
+  glide(() => {
+    S.order = { ...S.order, [area]: l };
+    // Спершу переносимо сам вузол, щоб картинки в плитках не перезавантажувалися.
+    const el = tilesNow().find(e => e.dataset.tile === v), other = tilesNow().find(e => e.dataset.tile === over);
+    if (el && other && el.parentNode === other.parentNode) other[to > from ? 'after' : 'before'](el);
+  });
+}
+function dragStart(e, grab) {
+  const el = grab.closest('[data-tile]'), r = el.getBoundingClientRect(), ghost = document.createElement('div');
+  e.preventDefault();
+  ghost.className = `flying ${el.dataset.tile.startsWith('home') ? 'bento' : ''}`;
+  ghost.append(el.cloneNode(true));
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+  document.body.append(ghost);
+  drag = { v: el.dataset.tile, id: e.pointerId, ghost, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, last: null, swapped: 0 };
+  try { document.documentElement.setPointerCapture(e.pointerId); } catch { /* вказівник уже відпущено */ }
+  paint();
+  requestAnimationFrame(dragFrame);
+}
+function dragFrame() {
+  if (!drag) return;
+  const { x, y, x0, y0, ghost } = drag;
+  ghost.style.translate = `${x - x0}px ${y - y0}px`;
+  // Біля краю екрана сторінка сама прокручується.
+  const top = 110, low = innerHeight - 120;
+  if (y < top) scrollBy({ top: -Math.min(16, (top - y) / 5), behavior: 'instant' }); else if (y > low) scrollBy({ top: Math.min(16, (y - low) / 5), behavior: 'instant' });
+  if (Date.now() - drag.swapped > 320) {
+    const over = tilesNow().find(t => { const r = t.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })?.dataset.tile;
+    // На одну плитку реагуємо раз, доки не зійдемо з неї, — інакше сусіди різного розміру мінялися б без кінця.
+    if (!over || over === drag.v) drag.last = null;
+    else if (over !== drag.last) { drag.last = over; drag.swapped = Date.now(); placeTile(drag.v, over); }
+  }
+  requestAnimationFrame(dragFrame);
+}
+function dragEnd() {
+  if (!drag) return;
+  const { ghost, v } = drag, el = tilesNow().find(t => t.dataset.tile === v);
+  drag = null;
+  const done = () => { ghost.remove(); paint(); };
+  if (!el || calm.matches) return done();
+  const a = ghost.getBoundingClientRect(), b = el.getBoundingClientRect(), [gx, gy] = (ghost.style.translate || '0px 0px').split(' ').map(parseFloat);
+  ghost.animate([{ translate: ghost.style.translate }, { translate: `${gx + b.left - a.left}px ${(gy || 0) + b.top - a.top}px` }], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'forwards' }).finished.then(done, done);
+}
+document.addEventListener('pointerdown', e => { const g = e.target.closest?.('[data-act=grab]'); if (g && !drag && !e.button) dragStart(e, g); });
+document.addEventListener('pointermove', e => { if (drag?.id === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; } });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, e => { if (drag?.id === e.pointerId) dragEnd(); });
+document.addEventListener('keydown', e => {
+  const g = editing && e.target.closest?.('[data-act=grab]'), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (editing && e.key === 'Escape' && !drag) return ACT.edit();
+  if (!g || !step) return;
+  e.preventDefault();
+  const [area, key] = g.dataset.v.split(':'), l = visible(area), over = l[l.indexOf(key) + step], v = g.dataset.v;
+  if (over) { placeTile(v, `${area}:${over}`); $(`[data-act=grab][data-v="${v}"]`)?.focus(); }
+});
+const viewHome = () => (S.onboarded && emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]);
 const viewCity = () => board('city');
 
 function viewLight() {
@@ -489,11 +572,12 @@ const SUB = {
     <p class="muted small">Стан світла й заряд надсилаються на відкритий сервіс ntfy.sh. Їх бачить кожен, хто знає код, — діліться ним лише зі своїми.</p>` : '<p class="muted">Цей браузер не повідомляє про зарядку. Скористайтеся Chrome на Android або застосунком «Ритм».</p>'}`)],
   vyhliad: ['Вигляд', () => card(`${head('palette', 'Тема')}<div class="themes">${[['light', 'Світла'], ['dark', 'Темна'], ['system', 'Як у системі']].map(([v, n]) => `<button data-act="set" data-k="theme" data-v="${v}" aria-pressed="${S.theme === v}">${themeArt(v)}<span>${n}</span></button>`).join('')}</div><p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
     ${sw('amoled', 'Чорний фон у темній темі', 'Економить заряд на OLED-екранах')}${sw('glass', 'Ефект скла', 'Вимкніть на слабкому пристрої')}${sw('reportsOn', 'Звірка з реальністю', 'Відмітки «світло є / немає» на головній: наскільки точний графік')}`)],
-  dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Джерело — сайт АТ «Полтаваобленерго». Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
+  dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Джерело — «Лапка Світла», а якщо вона не відповідає — сайт АТ «Полтаваобленерго».${S.fetchedAt && S.source ? ` Зараз показано графік ${S.source === 'lapka' ? 'з «Лапки Світла»' : 'із сайту обленерго'}.` : ''} Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
     + card(`${head('trash', 'Дані на пристрої')}<p class="muted">Черга, місця, налаштування й відмітки зберігаються лише в цьому браузері.</p><button class="btn ghost" data-act="reset">Стерти дані «Ритму»</button>`)],
   pro: ['Про «Ритм»', () => card(`<div class="about"><img src="img/icon.svg" alt="" width="56" height="56"><div><h2 class="title">Ритм</h2><p class="muted">Графіки відключень світла в Полтаві та все про місто</p></div></div><p class="muted">Неофіційний некомерційний проєкт, не пов'язаний із Полтаваобленерго, Укренерго чи органами влади. Дані можуть бути неточними або запізнюватися: для важливих рішень звіряйтеся з офіційними джерелами, а під час тривоги — з офіційними сигналами.</p>`)
     + (ios ? '' : card(`${head('phone', 'Застосунок для Android')}<p class="muted">Додатково: сповіщення при закритому застосунку, віджети, плитка у шторці, дублювання в Telegram.</p><div class="row"><a class="btn soft" href="${RELEASES}" target="_blank" rel="noopener">Завантажити</a><a class="btn ghost" href="#/zastosunok">Докладніше</a></div>`))
-    + card(`${head('info', 'Джерела даних')}<ul class="src">${[['Графіки й черга за адресою', 'Полтаваобленерго', 'https://www.poe.pl.ua/disconnection/power-outages/'], ['Енергосистема', 'Укренерго', 'https://t.me/Ukrenergo'], ['Тривоги', 'alerts.in.ua', 'https://alerts.in.ua'], ['Укриття', 'ДСНС, «Полтава Цифрова»', 'https://online.poltava.ua/map/near'], ['Транспорт', 'gps.poltava.ua', 'https://gps.poltava.ua'], ['Новини', 'Суспільне Полтава', 'https://suspilne.media/poltava/'], ['Новини', 'Коло', 'https://kolo.news'], ['Новини', 'Полтавська хвиля', 'https://poltavawave.com.ua'], ['Новини', '0532.ua', 'https://www.0532.ua'], ['Афіша', 'Internet-bilet', 'https://poltava.internet-bilet.ua'], ['Афіша', 'Karabas', 'https://poltava.karabas.com'], ['Афіша', 'Concert.ua', 'https://concert.ua'], ['Заклади міста', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['Курси', 'НБУ', 'https://bank.gov.ua'], ['Погода й повітря', 'Open-Meteo (CC BY 4.0)', 'https://open-meteo.com'], ['Кіно', 'Multiplex', X.CINEMA_URL], ['Ціни', 'Сільпо', 'https://silpo.ua'], ['Ціни', 'АТБ', 'https://www.atbmarket.com'], ['Ціни', 'METRO, Zakaz.ua', 'https://metro.zakaz.ua'], ['Мапа', 'OpenStreetMap (ODbL)', 'https://www.openstreetmap.org/copyright']]
+    + card(`${head('info', 'Джерела даних')}<ul class="src">${[['Графіки', 'Лапка Світла', 'https://lapka.help'], ['Запасні графіки, черга за адресою', 'Полтаваобленерго',
+ 'https://www.poe.pl.ua/disconnection/power-outages/'], ['Енергосистема', 'Укренерго', 'https://t.me/Ukrenergo'], ['Тривоги', 'alerts.in.ua', 'https://alerts.in.ua'], ['Укриття', 'ДСНС, «Полтава Цифрова»', 'https://online.poltava.ua/map/near'], ['Транспорт', 'gps.poltava.ua', 'https://gps.poltava.ua'], ['Новини', 'Суспільне Полтава', 'https://suspilne.media/poltava/'], ['Новини', 'Коло', 'https://kolo.news'], ['Новини', 'Полтавська хвиля', 'https://poltavawave.com.ua'], ['Новини', '0532.ua', 'https://www.0532.ua'], ['Афіша', 'Internet-bilet', 'https://poltava.internet-bilet.ua'], ['Афіша', 'Karabas', 'https://poltava.karabas.com'], ['Афіша', 'Concert.ua', 'https://concert.ua'], ['Заклади міста', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['Курси', 'НБУ', 'https://bank.gov.ua'], ['Погода й повітря', 'Open-Meteo (CC BY 4.0)', 'https://open-meteo.com'], ['Кіно', 'Multiplex', X.CINEMA_URL], ['Ціни', 'Сільпо', 'https://silpo.ua'], ['Ціни', 'АТБ', 'https://www.atbmarket.com'], ['Ціни', 'METRO, Zakaz.ua', 'https://metro.zakaz.ua'], ['Мапа', 'OpenStreetMap (ODbL)', 'https://www.openstreetmap.org/copyright']]
       .map(([a, b, u]) => `<li><span>${a}</span><a href="${u}" target="_blank" rel="noopener">${b}</a></li>`).join('')}</ul><p class="muted small">Без облікових записів і аналітики. <a href="${REPO}/issues/new/choose" target="_blank" rel="noopener">Повідомити про помилку</a> · <a href="${REPO}/blob/main/LICENSE" target="_blank" rel="noopener">Ліцензія</a></p>`)]
 };
 
@@ -515,7 +599,9 @@ function screen() {
   return {
     svitlo: { nav: 'svitlo', title: 'Світло', html: viewLight }, novyny: { nav: 'novyny', title: 'Новини Полтави', html: v.novyny },
     tsiny: { nav: 'tsiny', title: 'Ціни на продукти', html: C.view }, afisha: { nav: 'afisha', title: 'Афіша', html: v.afisha }, kino: { nav: 'afisha', title: 'Кіно', back: 'afisha', html: viewCinema },
-    poltava: { nav: 'poltava', title: 'Місто', edit: true, html: viewCity }, transport: { nav: 'poltava', title: 'Транспорт', back: 'poltava', html: viewTransport },
+    pohoda: { nav: 'pohoda', title: 'Погода в Полтаві', back: '', html: W.view },
+    poltava: { nav: 'poltava', title: 'Місто',
+ edit: true, html: viewCity }, transport: { nav: 'poltava', title: 'Транспорт', back: 'poltava', html: viewTransport },
     ukryttia: { nav: 'poltava', title: 'Укриття', back: 'poltava', mount: mountShelters }, ihry: { nav: 'poltava', title: 'Ігри', back: 'poltava', html: () => `<div class="narrow col">${viewGames()}</div>` },
     dovidnyk: { nav: 'dovidnyk', title: 'Довідник', html: v.dovidnyk }, zastosunok: { nav: 'zastosunok', title: 'Застосунок', html: v.zastosunok },
     dopomoha: { nav: 'dopomoha', title: 'Допомога', html: v.dopomoha }, menu: { nav: 'menu', title: 'Усі розділи', html: v.menu }, nal: { nav: 'nal', title: 'Налаштування', html: viewSettings }
@@ -525,9 +611,13 @@ const IN_TABS = ['', 'novyny', 'tsiny', 'poltava'];
 function paint() {
   const sc = screen(), a = S.onboarded ? analyze(S.queue) : null, al = alertNow();
   if (a && sc.nav === 'svitlo') document.documentElement.dataset.power = a.off ? 'off' : 'on'; else delete document.documentElement.dataset.power;
-  $('#queue').hidden = !S.onboarded;
+  const home = !sc.title;
+  $('#queue').hidden = !S.onboarded || home;
+  $('#edit').hidden = !home; $('#edit').setAttribute('aria-pressed', editing);
+  put($('#edit'), ic(editing ? 'check' : 'edit'));
+  document.documentElement.toggleAttribute('data-editing', editing);
   put($('#queue'), `<i class="${a ? (a.off ? 'off' : 'on') : ''}"></i><span class="vh">${a ? (a.off ? 'Світла немає' : 'Світло є') : 'Світло'}: </span>${esc(qName(S.queue))}`);
-  put($('#crumb'), sc.title ? `${sc.back != null ? `<a class="back" href="#/${sc.back}">${ic('left')}Назад</a>` : ''}<h1>${sc.title}</h1>${sc.edit ? `<button class="icon box" data-act="edit" aria-pressed="${editing}" aria-label="Порядок плиток">${ic('edit')}</button>` : ''}` : '<h1 class="vh">Ритм — портал Полтави</h1>');
+  put($('#crumb'), sc.title ? `${sc.back != null ? `<a class="back" href="#/${sc.back}">${ic('left')}Назад</a>` : ''}<h1>${sc.title}</h1>${sc.edit ? `<button class="icon box" data-act="edit" aria-pressed="${editing}" aria-label="Змінити плитки">${ic(editing ? 'check' : 'edit')}</button>` : ''}` : '<h1 class="vh">Ритм — портал Полтави</h1>');
   put($('#alarm'), al?.active ? `<a class="alarm ${al.level}" href="#/ukryttia">${ic('warn')}<span><b>${esc(al.kind)}${al.threat ? `: ${esc(al.threat.toLowerCase().replace('міг-31к', 'МіГ-31К'))}` : ''}${al.since ? ` · з ${al.since}` : ''}</b>${esc(al.place)}. Пройдіть у найближче укриття.</span>${ic('right')}</a>` : '');
   for (const el of document.querySelectorAll('#menu a, #tabs a, #gear')) {
     const to = el.hash.slice(2), on = to === sc.nav || (to === 'menu' && !!el.closest('#tabs') && !IN_TABS.includes(sc.nav));
@@ -583,7 +673,7 @@ function lookFrom(el) {
 let enterTimer;
 function navigate() {
   route = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-  editing = false;
+  editing = false; undo = null; drag?.ghost.remove(); drag = null;
   stopView?.(); stopView = null;
   const view = $('#view'), sc = screen();
   view.src = null; view.innerHTML = '';
@@ -726,13 +816,14 @@ async function copy(text, ok) { try { await navigator.clipboard.writeText(text);
 /* ───────── Дії ───────── */
 const ACT = {
   ...P.act, ...C.act,
-  hide(v) { const off = S.hidden.includes(v); S.hidden = off ? S.hidden.filter(k => k !== v) : [...S.hidden, v]; save(); paint(); if (!off && !editing) toast(`Блок «${NAMES[v.split(":")[1]]}» сховано. Повернути: «Налаштувати блоки» внизу`); },
+  hide(v) { undo = null; const off = S.hidden.includes(v); S.hidden = off ? S.hidden.filter(k => k !== v) : [...S.hidden, v]; save(); paint(); if (!off && !editing) toast(`Блок «${NAMES[v.split(":")[1]]}» сховано. Повернути можна кнопкою з олівцем угорі`); },
   forget() { S.onboarded = false; save(); paint(); toast('Графік світла більше не показуємо. Чергу можна обрати знову'); },
-  async refresh() { tipSeed++; await run('schedule'); toast(D.schedule.error ? 'Сайт обленерго не відповідає. Показую збережений графік.' : 'Графік оновлено'); },
+  async refresh() { tipSeed++; await run('schedule'); toast(D.schedule.error ? 'Джерела графіка не відповідають. Показую збережений графік.' : 'Графік оновлено'); },
   queues: pickQueue, close: closeDialog, addPlace: () => addPlace(), pick: v => (dialog ? dialog.pick(v) : setQueue(v)), addr: v => dialog?.addr(v), savePlace: () => dialog?.save(),
   address() { const from = dialog; const found = from?.found?.bind(from); address(found || ((q) => { setQueue(q); closeDialog(); toast(`Обрано чергу ${q}`); })); },
-  edit() { editing = !editing; paint(); scrollTo(0, 0); },
-  move(v) { const [area, i, d] = v.split(':'), l = orderOf(area), n = +i + +d; [l[i], l[n]] = [l[n], l[i]]; S.order = { ...S.order, [area]: l }; save(); paint(); },
+  edit() { editing = !editing; undo = null; if (editing) scrollTo(0, 0); paint(); }, grab() {},
+  resetTiles(area) { undo = { order: S.order, hidden: S.hidden }; glide(() => { S.order = { ...S.order, [area]: DEFAULTS.order[area] }; S.hidden = S.hidden.filter(k => !k.startsWith(area + ':')); }); },
+  undoTiles() { const u = undo; undo = null; if (u) glide(() => Object.assign(S, u)); },
   day(v) { day = v; paint(); }, past() { pastOpen = !pastOpen; paint(); }, grid() { gridOpen = !gridOpen; paint(); }, cinemaDay(v) { cinemaDay = v; paint(); },
   hidePromo() { S.promoHiddenAt = Date.now(); save(); paint(); },
   report(v) {
@@ -814,3 +905,5 @@ navigate();
 setInterval(tick, 1000);
 watchSensor(); startSensor();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Без цього слухача Safari на iPhone не показує стан натискання (:active).
+addEventListener('touchstart', () => {}, { passive: true });

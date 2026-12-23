@@ -115,7 +115,7 @@ function unitOf(p) {
 }
 const money = n => n.toFixed(2).replace('.', ',');
 
-export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
+export function createPrices({ S, esc, ic, card, head, more, paint, save }) {
   const G = {};
   const wait = [];
   let cat = 'moloko', shop = '', q = '', shown = 24, mode = 'cat', active = 0, timer = 0;
@@ -219,7 +219,9 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
     }).join('')}</tbody>${foot}</table>`;
   }
   const HOME = ['Молоко', 'Яйця', 'Хліб', 'Олія', 'Цукор'].map(n => BASKET.find(b => b.id === n));
-  const pricesCard = () => card(`${head('cart', 'Де дешевше', go('tsiny', `Усі ціни${ic('right')}`, 'morelink'))}${table(HOME)}<p class="muted small">Найнижча ціна в гривнях за вказану кількість.</p>`);
+  const pricesCard = () => card(`${head('cart', 'Де дешевше', more('tsiny', 'Усі ціни'))}${table(HOME)}<p class="muted small">Найнижча ціна в гривнях за вказану кількість.</p>`
+);
+
 
   const photo = p => `<span class="ph">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
   const link = (p, html, cls) => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${html}</a>`;

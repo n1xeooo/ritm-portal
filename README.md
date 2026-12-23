@@ -40,6 +40,8 @@ cd ritm-portal
 powershell -ExecutionPolicy Bypass -File server.ps1
 ```
 
+Графіки світла беруться з [Лапки Світла](https://api.lapka.help): створіть поруч із `server.ps1` файл `.dev.vars` з рядком `LAPKA_API_KEY=ваш_ключ`. Файл не потрапляє в git. Без ключа сайт бере графік обленерго.
+
 Відкрийте http://localhost:8080/. Інший порт: додайте `-Port 8090`. Зупинити: `Ctrl+C`.
 
 Відкрити `index.html` подвійним клацанням не вийде: браузер не запускає модулі JavaScript із файлу.
@@ -48,7 +50,8 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 
 Частина джерел не дозволяє запити напряму з браузера, тому потрібен невеликий проксі [`worker.js`](worker.js). Він звертається лише до перелічених у ньому адрес і кешує відповіді.
 
-- **Cloudflare Workers, сайт і проксі разом:** Workers & Pages → Create → Import a repository. Налаштування вже є у [`wrangler.jsonc`](wrangler.jsonc). Або з Node.js: `npx wrangler deploy`.
+- **Cloudflare Workers, сайт і проксі разом:** Workers & Pages → Create → Import a repository. Налаштування вже є у [`wrangler.jsonc`](wrangler.jsonc). Або з Node.js: `npx wrangler deploy`. Ключ «Лапки Світла» додайте як секрет `LAPKA_API_KEY`: Settings → Variables and Secrets або `npx wrangler secret put LAPKA_API_KEY`.
+
 - **Сайт окремо, наприклад на GitHub Pages:** опублікуйте Worker і впишіть його адресу в `API_BASE` у [`js/config.js`](js/config.js).
 
 Без проксі не буде тривог, Укренерго, транспорту, кіно й афіші, новини будуть лише від Суспільного, а мапа укриттів покаже збережену копію реєстру.
@@ -79,7 +82,9 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 
 | Дані | Джерело |
 |---|---|
-| Графіки, черга за адресою | [Полтаваобленерго](https://www.poe.pl.ua) |
+| Графіки світла | [Лапка Світла](https://api.lapka.help); запасне джерело — [Полтаваобленерго](https://www.poe.pl.ua) |
+| Черга за адресою, статистика світла | [Полтаваобленерго](https://www.poe.pl.ua) |
+
 | Тривоги | [alerts.in.ua](https://alerts.in.ua) |
 | Стан енергосистеми | [канал Укренерго](https://t.me/s/Ukrenergo) |
 | Укриття | [«Полтава Цифрова»](https://online.poltava.ua/map/near) |

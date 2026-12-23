@@ -13,9 +13,11 @@ $handler = {
   # Silpo stores in Poltava, same order as in worker.js.
   $silpo = @('1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-d5cf071d641d', '1edb736b-f3e3-68ec-9f84-73524574f50b', '1ef5671c-11ba-692a-b390-0d58805ea694')
   $api = @{
+    'light' = 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo'
     'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
     'cinema' = 'https://multiplex.ua/cinema/poltava/ekvator'; 'shelters' = 'https://online.poltava.ua/map/near'
-    'news/kolo' = 'https://kolo.news/rss'; 'news/hvylia' = 'https://poltavawave.com.ua/rss/'; 'news/0532' = 'https://www.0532.ua/rss'
+    'news/kolo' = 'https://kolo.news/rss'; 'news/hvylia' = 'https://poltavawave.com.ua/feed/'; 'news/hvylia-foto' = 'https://poltavawave.com.ua/rss/'; 'news/0532' =
+ 'https://www.0532.ua/rss'
     'events/ibilet' = 'https://poltava.internet-bilet.ua/'; 'events/karabas' = 'https://poltava.karabas.com/'
     'events/concert' = 'https://concert.ua/uk/catalog/poltava/all-categories'
     'gps/online' = $gps + 'online.json'; 'gps/route' = $gps + 'routes/{0}.json'
@@ -48,9 +50,20 @@ $handler = {
       $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', [Uri]::EscapeDataString($id)).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('{3}', $silpo[$branch]).Replace('?page=1', '')
 )
       if ($goods) { $rq.Headers['Accept-Language'] = 'uk' }
+      if ($name -eq 'light') {
+        # The key is kept in .dev.vars (not in git): LAPKA_API_KEY=lpk_live_...
+        $vars = Join-Path $root '.dev.vars'; $key = ''
+        if ((Test-Path -LiteralPath $vars) -and [IO.File]::ReadAllText($vars) -match '(?m)^\s*LAPKA_API_KEY\s*=\s*"?([\w-]+)') { $key = $Matches[1] }
+        if (-not $key) { $res.StatusCode = 503; return }
+        $rq.Headers['Authorization'] = "Bearer $key"
+      }
       $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
       try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }
-      if ($name.StartsWith('news/')) { $bytes = [Text.Encoding]::UTF8.GetBytes([regex]::Replace([Text.Encoding]::UTF8.GetString($bytes), '(?s)<(content:encoded|yandex:full-text)>.*?</\1>', '')) }
+      if ($name -eq 'news/hvylia') {
+        # Photos are only inside the article text: keep the link to the first one, drop the text.
+        $bytes = [Text.Encoding]::UTF8.GetBytes([regex]::Replace([Text.Encoding]::UTF8.GetString($bytes), '(?s)<content:encoded>(.*?)</content:encoded>', { param($m) $i = [regex]::Match($m.Groups[1].Value, '<img[^>]*?\ssrc="(https:[^"<>]+)"'); if ($i.Success) { '<enclosure url="' + ($i.Groups[1].Value -replace '&(?!amp;)', '&amp;') + '"/>' } else { '' } }))
+      } elseif ($name.StartsWith('news/')) {
+ $bytes = [Text.Encoding]::UTF8.GetBytes([regex]::Replace([Text.Encoding]::UTF8.GetString($bytes), '(?s)<(content:encoded|yandex:full-text)>.*?</\1>', '')) }
       if ($name.StartsWith('events/')) { $bytes = [Text.Encoding]::UTF8.GetBytes((([regex]::Matches([Text.Encoding]::UTF8.GetString($bytes), '(?s)<script[^>]*ld\+json[^>]*>.*?</script>') | ForEach-Object { $_.Value }) -join "`n")) }
       if ($name -eq 'goods/atb') {
         # First line: number of pages. Then one line per product: link, title, price, old price, unit, brand, photo, 1 = out of stock.
@@ -61,12 +74,19 @@ $handler = {
         $bytes = [Text.Encoding]::UTF8.GetBytes((@("#pages`t$last") + $lines) -join "`n")
 
       }
-      if ($goods) { $cache[$slot] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(60) } }
-      if ($name -match "^(news|events)/|^(cinema|shelters)$") { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(5) } }
+      if ($name -eq 'light') { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddSeconds(55) } }
+      if ($goods) { $cache[$slot] =
+ @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(60) } }
+      if ($name.StartsWith('news/')) { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddSeconds(30) } }
+      if ($name -match "^events/|^(cinema|shelters)$") {
+ $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(5) } }
       }
       $res.ContentType = 'text/plain; charset=utf-8'
     } else {
+      # Hidden files (.dev.vars holds the key, .git) and names with ":" are never served.
+      if ($path -match '[/\\]\.|:') { $res.StatusCode = 404; return }
       if ($path.EndsWith('/')) { $path += 'index.html' }
+
       $file = [IO.Path]::GetFullPath((Join-Path $root $path.TrimStart('/')))
       if (-not $file.StartsWith($root + '\') -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { $res.StatusCode = 404; return }
       $type = $mime[[IO.Path]::GetExtension($file)]

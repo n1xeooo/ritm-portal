@@ -65,7 +65,32 @@ export async function loadSchedule(iso) {
   return parseSchedule(await get('https://www.poe.pl.ua/customs/newgpv-info.php', form('seldate', { date_in: `${d}-${m}-${y}` })), iso);
 }
 
+const HALVES = { on: '00', off: '11', 'first-half-off': '10', 'second-half-off': '01' };
+/** Відповідь «Лапки Світла» → { iso, days: [сьогодні, завтра] }, кожен день — як у parseSchedule. */
+export function parseLapka(text) {
+  const o = json(text), rows = o.operators.find(x => x.code === 'oblenergo').queues;
+  const day = key => {
+    const out = {};
+    // Невідоме значення — не «світло є»: таку чергу пропускаємо.
+    for (const q of rows) { const l = (q[key] || []).map(x => HALVES[x]); if (l.length === 24 && l.every(Boolean)) out[q.id] = l.join(''); }
+    return Object.keys(out).length ? out : null;
+  };
+  return { iso: o.todayDateIso, days: [day('todaySlots'), day('tomorrowSlots')] };
+}
+/** Графік на сьогодні й завтра: спершу «Лапка Світла» (ключ знає лише сервер), не вийшло — сайт обленерго. */
+export async function loadLight() {
+  const iso = kyiv().iso;
+  try {
+    const r = parseLapka(await api('light', 10000));
+    if (r.iso === iso && r.days[0]) return { source: 'lapka', iso, days: r.days };
+  } catch { /* запасне джерело нижче */ }
+  const [a, b] = await Promise.allSettled([loadSchedule(iso), loadSchedule(addDays(iso, 1))]);
+  if (a.status === 'rejected') throw a.reason;
+  return { source: 'poe', iso, days: [a.value, b.value || null] };
+}
+
 /* ───────── Черга за адресою ───────── */
+
 const POE = 'https://www.poe.pl.ua/customs/';
 export const POE_ACCOUNT = 'https://www.poe.pl.ua/disconnection/poshuk-vidkliuchennia-za-osobovym-rakhunkom/';
 const CITY = '11389', FILIAL = '123';
@@ -208,16 +233,23 @@ const WMO = [[[0], 'Ясно'], [[1], 'Малохмарно'], [[2], 'Мінли
 const AQI = [[20, 'Відмінне', 'ok'], [40, 'Добре', 'ok'], [60, 'Помірне', 'warn'], [80, 'Погане', 'danger'], [100, 'Дуже погане', 'danger'], [Infinity, 'Небезпечне', 'danger']];
 export async function loadWeather() {
   const q = `latitude=${LAT}&longitude=${LON}&timezone=Europe%2FKyiv&current=`;
+  const hourly = 'temperature_2m,weather_code,precipitation_probability,is_day', daily = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset';
   const [w, a] = await Promise.allSettled([
-    get(`https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m`),
+    get(`https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=${hourly}&daily=${daily}&forecast_days=8&wind_speed_unit=ms`),
     get(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}european_aqi`)
   ]);
   if (w.status !== 'fulfilled') throw w.reason;
-  const c = json(w.value).current, aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
+  const { current: c, hourly: h, daily: d } = json(w.value), aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
   const air = aqi == null ? null : AQI.find(x => aqi <= x[0]);
+  // «|| 0» прибирає мінус у −0.
+  const round = n => Math.round(n) || 0, sky = code => WMO.find(x => x[0].includes(code))?.[1] || '';
   return {
-    temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature),
-    text: WMO.find(x => x[0].includes(c.weather_code))?.[1] || '', aqi: aqi == null ? null : Math.round(aqi), air: air?.[1], airTone: air?.[2]
+    temp: round(c.temperature_2m), feels: round(c.apparent_temperature), text: sky(c.weather_code), night: !c.is_day,
+    wind: round(c.wind_speed_10m), windFrom: c.wind_direction_10m, gusts: round(c.wind_gusts_10m), humidity: round(c.relative_humidity_2m), pressure: round(c.surface_pressure * .750062),
+    hours: h.time.map((x, i) => ({ iso: x.slice(0, 10), time: x.slice(11), temp: round(h.temperature_2m[i]), text: sky(h.weather_code[i]), rain: round(h.precipitation_probability[i]), night: !h.is_day[i] })),
+    days: d.time.map((iso, i) => ({ iso, text: sky(d.weather_code[i]), max: round(d.temperature_2m_max[i]), min: round(d.temperature_2m_min[i]), rain: round(d.precipitation_probability_max[i]), water: d.precipitation_sum[i], wind: round(d.wind_speed_10m_max[i]), sunrise: d.sunrise[i].slice(11), sunset: d.sunset[i].slice(11) })),
+    aqi
+: aqi == null ? null : Math.round(aqi), air: air?.[1], airTone: air?.[2]
   };
 }
 export async function loadCurrency() {
@@ -255,7 +287,11 @@ export function parseRss(text, source) {
     return { url, title, source, at: Date.parse(date), image: safeUrl((tag('media:content') || tag('enclosure'))?.getAttribute('url')), topic: topicOf(title, cats.join(' ')), ad: cats.includes('Реклама') };
   }).filter(n => n.url && !n.url.endsWith('/404/') && n.title && /[а-яіїєґ]/i.test(n.title) && n.at && n.at < Date.now() + HOUR && Date.now() - n.at < 7 * 24 * HOUR && !n.ad);
 }
-/** Чекає всіх, але показує те, що вже прийшло: повільне джерело не затримує решту. */
+/** Головні фото: посилання на статтю → фото. */
+const parsePhotos = text => Object.fromEntries([...new DOMParser().parseFromString(text.trim(), 'text/xml').getElementsByTagName('item')]
+  .map(i => [i.getElementsByTagName('link')[0]?.textContent.trim(), safeUrl(i.getElementsByTagName('media:content')[0]?.getAttribute('url'))]));
+/** Чекає всіх, але
+ показує те, що вже прийшло: повільне джерело не затримує решту. */
 async function gather(jobs, combine, onPart) {
   const got = [];
   const all = await Promise.allSettled(jobs.map(j => j.then(l => { got.push(l); onPart?.(combine(got.flat())); })));
@@ -270,7 +306,7 @@ export function loadNews(onPart) {
   const rss = (name, source) => api('news/' + name, 15000).then(t => parseRss(t, source));
   return gather([
     get('https://suspilne.media/poltava/').then(t => parseNews(t).map(n => ({ ...n, source: 'Суспільне', topic: topicOf(n.title, '') }))),
-    rss('kolo', 'Коло'), rss('hvylia', 'Полтавська хвиля'), rss('0532', '0532.ua')
+    rss('kolo', 'Коло'), Promise.all([rss('hvylia', 'Полтавська хвиля'), api('news/hvylia-foto', 8000).then(parsePhotos, () => ({}))]).then(([l, photos]) => l.map(n => ({ ...n, image: photos[n.url] || n.image }))), rss('0532', '0532.ua')
   ], mergeNews, onPart);
 }
 

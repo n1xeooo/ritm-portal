@@ -6,13 +6,17 @@ const GOODS = /^[a-z0-9-]{3,60}$/, TRACK = /^pt_(trol|bus)\d{1,3}$/, WORDS = /^[
 const SILPO = ['1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-d5cf071d641d', '1edb736b-f3e3-68ec-9f84-73524574f50b', '1ef5671c-11ba-692a-b390-0d58805ea694'];
 const silpo = (branch, page) => `https://sf-ecom-api.silpo.ua/v1/uk/branches/${SILPO[branch]}/products?limit=100&offset=${(page - 1) * 100}&deliveryType=SelfPickup`;
 const ROUTES = {
+  // Графіки світла; ключ — у секреті LAPKA_API_KEY, до браузера він не потрапляє. Немає ключа — сайт бере графік обленерго.
+  light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: 60, key: 'LAPKA_API_KEY' },
   alerts: { url: () => 'https://api.alerts.in.ua/v3/alerts/active.md', ttl: 15 },
   grid: { url: () => 'https://t.me/s/Ukrenergo', ttl: 60 },
   cinema: { url: () => 'https://multiplex.ua/cinema/poltava/ekvator', ttl: 1800 },
   shelters: { url: () => 'https://online.poltava.ua/map/near', ttl: 86400 },
-  'news/kolo': { url: () => 'https://kolo.news/rss', ttl: 300, trim: 'rss' },
-  'news/hvylia': { url: () => 'https://poltavawave.com.ua/rss/', ttl: 300, trim: 'rss' },
-  'news/0532': { url: () => 'https://www.0532.ua/rss', ttl: 300, trim: 'rss' },
+  'news/kolo': { url: () => 'https://kolo.news/rss', ttl: 30, trim: 'rss' },
+  'news/hvylia': { url: () => 'https://poltavawave.com.ua/feed/', ttl: 30, trim: 'feed' }, // у /rss/ заголовки англійською,
+  'news/hvylia-foto': { url: () => 'https://poltavawave.com.ua/rss/', ttl: 30, trim: 'rss' }, // зате є головні фото
+
+  'news/0532': { url: () => 'https://www.0532.ua/rss', ttl: 30, trim: 'rss' },
   'events/ibilet': { url: () => 'https://poltava.internet-bilet.ua/', ttl: 3600, trim: 'ld' },
   'events/karabas': { url: () => 'https://poltava.karabas.com/', ttl: 3600, trim: 'ld' },
   'events/concert': { url: () => 'https://concert.ua/uk/catalog/poltava/all-categories', ttl: 3600, trim: 'ld' },
@@ -35,7 +39,10 @@ const TRIM = {
   atb: t => [`#pages\t${Math.max(1, ...[...t.matchAll(/[?&;]page=(\d+)/g)].map(m => +m[1]))}`, ...t.split('<article').slice(1).map(a => [pick(a, /catalog-item__title[\s\S]*?href="([^"]+)"/), pick(a, /catalog-item__title[\s\S]*?<a[^>]*>([^<]*)/), pick(a, /value="([\d.]+)" class="product-price__top/),
     pick(a, /value="([\d.]+)" class="product-price__bottom/), pick(a, /product-price__unit">([^<]*)/), pick(a, /data-brand="([^"]*)/), pick(a, /<img src="([^"]+)" class="catalog-item__img/), a.includes('catalog-item--not-available') ? 1 : 0].join('\t'))].join('\n'),
   rss: t => t.replace(/<(content:encoded|yandex:full-text)>[\s\S]*?<\/\1>/g, ''),
-  ld: t => (t.match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/g) || []).join('\n')
+  // Фото — лише всередині тексту статті: залишаємо посилання на перше, решту тексту відкидаємо.
+  feed: t => t.replace(/<content:encoded>([\s\S]*?)<\/content:encoded>/g, (_, body) => { const src = body.match(/<img[^>]*?\ssrc="(https:[^"<>]+)"/)?.[1]; return src ? `<enclosure url="${src.replace(/&(?!amp;)/g, '&amp;')}"/>` : ''; }),
+  ld: t =>
+ (t.match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/g) || []).join('\n')
 };
 const BASE = { 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'text/plain; charset=utf-8' };
 const fail = (status, text) => new Response(text, { status, headers: { ...BASE, 'Cache-Control': 'no-store' } });
@@ -60,10 +67,12 @@ export default {
 
     const hit = await cache.match(key);
     if (hit) return hit;
+    if (route.key && !env[route.key]) return fail(503, 'Ключ не налаштовано');
     try {
       const r = await fetch(route.url(id, page, branch)
 , {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk' }, signal: AbortSignal.timeout(25000)
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk', ...(route.key && { Authorization: `Bearer ${env[route.key]}` }) }, signal
+: AbortSignal.timeout(25000)
       });
       if (!r.ok) return fail(502, 'Джерело відповіло ' + r.status);
       // Завжди text/plain: чужий HTML не повинен виконатися на нашому домені.
