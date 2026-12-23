@@ -1,0 +1,357 @@
+// Джерела даних і розбір відповідей — ті самі правила, що в застосунку «Ритм».
+import { API_BASE } from './config.js';
+
+export const SLOTS = 48;
+export const QUEUES = [1, 2, 3, 4, 5, 6].flatMap(q => [`${q}.1`, `${q}.2`]);
+
+/* ───────── Час: завжди київський, де б не був відвідувач ───────── */
+const fmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+});
+export function kyiv(ms = Date.now()) {
+  const p = Object.fromEntries(fmt.formatToParts(ms).map(x => [x.type, x.value]));
+  const h = +p.hour, m = +p.minute, s = +p.second;
+  return { iso: `${p.year}-${p.month}-${p.day}`, h, m, s, sec: h * 3600 + m * 60 + s, slot: h * 2 + (m >= 30 ? 1 : 0), hhmm: `${p.hour}:${p.minute}` };
+}
+export function addDays(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export const dm = iso => `${iso.slice(8)}.${iso.slice(5, 7)}`;
+export const slotTime = s => `${String(s >> 1).padStart(2, '0')}:${s % 2 ? '30' : '00'}`;
+
+/* ───────── Мережа ───────── */
+async function get(url, opts = {}, timeout = 20000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(url, { cache: 'no-store', ...opts, signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+const json = text => JSON.parse(text.replace(/^\uFEFF+/, ''));
+const api = (path, timeout) => get(`${API_BASE}/api/${path}`, {}, timeout);
+const doc = html => new DOMParser().parseFromString(html, 'text/html');
+const form = (key, value) => ({ method: 'POST', body: new URLSearchParams({ [key]: JSON.stringify(value) }) });
+/** Лише http(s): чужий HTML не повинен підсунути javascript: у посилання. */
+const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : null);
+
+/* ───────── Графік: Полтаваобленерго ───────── */
+const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+const STATED = new RegExp(`(\\d{1,2})\\s+(${MONTHS.join('|')})\\s+(\\d{4})`);
+
+/** { "4.2": "0011…" } — 48 півгодин, 1 = світла немає; null — графіка на цю дату немає. */
+export function parseSchedule(html, iso) {
+  // Якщо сайт віддав таблицю за іншу дату — це не наш графік.
+  const d = html.match(STATED);
+  if (d && `${d[3]}-${String(MONTHS.indexOf(d[2]) + 1).padStart(2, '0')}-${d[1].padStart(2, '0')}` !== iso) return null;
+  const rows = {};
+  for (const m of html.matchAll(/title="(\d\.\d): (\d{2}):(\d{2})–\d{2}:\d{2} — ([^"]+)"/g)) {
+    const slot = (+m[2] * 60 + +m[3]) / 30;
+    if (slot >= SLOTS || !Number.isInteger(slot)) continue;
+    const row = rows[m[1]] ||= Array(SLOTS).fill(null);
+    row[slot] ??= m[4].includes('Вимкнено') ? '1' : '0';
+  }
+  const out = {};
+  for (const [q, row] of Object.entries(rows)) if (row.every(x => x !== null)) out[q] = row.join('');
+  return Object.keys(out).length ? out : null;
+}
+/** Кидає помилку, якщо сайт не відповів; null — сайт відповів, але графіка немає. */
+export async function loadSchedule(iso) {
+  const [y, m, d] = iso.split('-');
+  return parseSchedule(await get('https://www.poe.pl.ua/customs/newgpv-info.php', form('seldate', { date_in: `${d}-${m}-${y}` })), iso);
+}
+
+/* ───────── Черга за адресою ───────── */
+const POE = 'https://www.poe.pl.ua/customs/';
+export const POE_ACCOUNT = 'https://www.poe.pl.ua/disconnection/poshuk-vidkliuchennia-za-osobovym-rakhunkom/';
+const CITY = '11389', FILIAL = '123';
+/** Пошук без різниці між українським і російським написанням. */
+export const normalize = s => s.toLowerCase().trim().replace(/[іїы]/g, 'и').replace(/[єэё]/g, 'е').replace(/ґ/g, 'г').replace(/[’ʼ'`ъ]/g, '');
+export const streetKey = name => normalize(name.trim().toLowerCase()
+  .replace(/^(вулиця|вул|проспект|просп|провулок|пров|площа|пл|бульвар|бульв|бул|тупик|туп|проїзд|узвіз|майдан|шосе|м-н|мікрорайон)\.?\s+/, ''));
+const items = text => json(text).filter(o => o.instance_id && o.instance_name && o.instance_name !== '_')
+  .map(o => ({ id: String(o.instance_id), name: o.instance_name.trim() }));
+const search = (type, street) => get(POE + 'search-disconnection-cabinet.php',
+  form('disconn', { operation_type: type, filial_id: FILIAL, city_id: CITY, street_id: street }));
+let streetsCache;
+export async function streets() {
+  return streetsCache ||= items(await search('street', '')).sort((a, b) => streetKey(a.name).localeCompare(streetKey(b.name), 'uk'));
+}
+export async function houses(street) {
+  return items(await search('building', street)).sort((a, b) => (parseInt(a.name) || 1e9) - (parseInt(b.name) || 1e9) || a.name.localeCompare(b.name, 'uk'));
+}
+export async function lookup(street, house) {
+  // streerid — саме так, з помилкою, поле називається на сайті обленерго.
+  const o = json(await get(POE + 'disconnectinforesult-cabinet.php', form('disconn', { cityid: CITY, streerid: street, house })))[0] || {};
+  const clean = v => (v == null || v === 'null' ? '' : String(v).trim());
+  const queue = `${clean(o.gp_qnum_1)}.${clean(o.gp_qnum_2)}`, message = clean(o.fn_accident_message);
+  if (QUEUES.includes(queue)) return { kind: 'queue', queue, message };
+  if (/декілька підключень/i.test(message)) return { kind: 'several' };
+  return { kind: 'none', message: clean(o.gav_message) };
+}
+
+/* ───────── Повітряні тривоги: alerts.in.ua ───────── */
+const KINDS = [
+  ['air raid', 'Повітряна тривога'], ['artillery', 'Загроза артобстрілу'], ['urban', 'Загроза вуличних боїв'],
+  ['chemical', 'Хімічна небезпека'], ['radiation', 'Радіаційна небезпека'], ['nuclear', 'Ядерна небезпека']
+];
+const isPoltava = n => n.startsWith('Полтавськ') || n.includes('м. Полтава') || n === 'Полтава';
+const rank = n => (/громада|Полтава|^Полтавська$/.test(n) ? 0 : n.includes('район') || n === 'Полтавський' ? 1 : 2);
+const levelOf = t => (t.match(/(?:\[\s*|Alert level:\s*)(red|yellow)\b/i)?.[1] || 'red').toLowerCase();
+
+/** null — відповідь не схожа на звіт. Тривога лише в іншому районі області — не в Полтаві. */
+export function parseAlerts(body) {
+  const start = body.indexOf('CURRENT WARNING STATUS');
+  if (start < 0) return null;
+  const rest = body.slice(body.indexOf('\n', start));
+  const stop = rest.search(/\n\s*(?:#{1,6}\s|\d+\.\s+[A-Z])/);
+  const section = stop < 0 ? rest : rest.slice(0, stop);
+  const labels = [...section.matchAll(/\*\*([^*\n]+?)\s*\(([^()*\n]+)\)\*\*/g)];
+  const hits = [];
+  labels.forEach((l, i) => {
+    const entry = section.slice(l.index, labels[i + 1]?.index);
+    const after = entry.slice(l[0].length);
+    const affected = after.match(/\b\d+\s+areas?\s+affected:?/i);
+    if (!affected) {
+      if (isPoltava(l[2].trim())) hits.push({ place: l[2].trim(), entry, level: levelOf(entry) });
+      return;
+    }
+    const list = after.slice(affected.index + affected[0].length).split('The most recent')[0];
+    const whole = list.match(/\[\s*(red|yellow)/i);
+    for (const m of list.matchAll(/\(([^()]*[А-ЯҐЄІЇа-яґєії][^()]*)\)/g)) {
+      if (!isPoltava(m[1].trim())) continue;
+      // «red (…): A, B; yellow (…): C» — рівень найближчої групи перед назвою.
+      const group = [...list.slice(0, m.index).matchAll(/\b(red|yellow)\s*\(/gi)].pop();
+      hits.push({ place: m[1].trim(), entry, level: (whole?.[1] || group?.[1] || 'red').toLowerCase() });
+    }
+  });
+  if (!hits.length) return { active: false };
+  const h = hits.sort((a, b) => rank(a.place) - rank(b.place))[0];
+  const low = h.entry.toLowerCase();
+  return {
+    active: true, level: h.level,
+    place: h.place === 'Полтавський' ? 'Полтавський район' : h.place === 'Полтавська' ? 'Полтавська громада' : h.place,
+    since: h.entry.match(/since\s+(?:[A-Za-z]{3}\s+\d{1,2},\s*)?(\d{1,2}:\d{2})/)?.[1] || null,
+    kind: (KINDS.find(k => low.includes(k[0])) || KINDS[0])[1]
+  };
+}
+export async function loadAlerts() {
+  const a = parseAlerts(await api('alerts', 12000));
+  if (!a) throw new Error('Невідомий формат звіту');
+  return a;
+}
+
+/* ───────── Укренерго ───────── */
+const REGIONS = ['вінниц', 'волин', 'дніпропетров', 'дніпрі', 'донец', 'донеччин', 'житомир', 'закарпат', 'запоріз', 'франків', 'київ', 'києв',
+  'кіровоград', 'кропивниц', 'луган', 'львів', 'миколаїв', 'одес', 'рівненськ', 'рівному', 'сумськ', 'сумщин', 'суми', 'тернопіл', 'харків', 'херсон',
+  'хмельниц', 'черкас', 'чернівец', 'чернігів', 'крим', 'кременчу', 'на півдні', 'півдня україни', 'на сході', 'сходу україни', 'на півночі', 'на заході', 'прифронтов'];
+const NATION = ['більшості областей', 'більшості регіонів', 'всіх областях', 'усіх областях', 'всій україні', 'усій україні',
+  'всіх регіонах', 'усіх регіонах', 'всій країні', 'усій країні', 'по всій території'];
+const has = (t, list) => list.some(x => t.includes(x));
+const HOUR = 3600e3;
+export function gridLevel(text) {
+  const t = text.toLowerCase(), em = t.includes('аварійн');
+  if (em && has(t, ['скасов', 'припин', 'завершен', 'не застосов'])) return 'ok';
+  if (em) return t.includes('полтав') || has(t, NATION) ? 'emergency' : 'unknown';
+  if ((t.includes('графік') && has(t, ['погодинн', 'відключен'])) || t.includes('обмеження споживання')) return 'schedules';
+  if (has(t, ['атак', 'обстріл'])) return 'attack';
+  if (has(t, ['не прогнозується', 'не застосов', 'без відключень', 'стабільн'])) return 'ok';
+  return 'unknown';
+}
+export function parseGrid(html, now = Date.now()) {
+  return [...doc(html).querySelectorAll('div.tgme_widget_message_wrap')].map(w => {
+    const el = w.querySelector('div.tgme_widget_message_text');
+    if (!el) return null;
+    el.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+    const text = el.textContent.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return text && {
+      text, at: Date.parse(w.querySelector('time[datetime]')?.getAttribute('datetime')) || 0,
+      url: safeUrl(w.querySelector('a.tgme_widget_message_date')?.getAttribute('href')) || 'https://t.me/Ukrenergo'
+    };
+  }).filter(p => p && p.at && now - p.at < 32 * HOUR)
+    .filter(p => { const t = p.text.toLowerCase(); return t.includes('полтав') || has(t, NATION) || !has(t, REGIONS); })
+    .sort((a, b) => b.at - a.at).slice(0, 10);
+}
+export async function loadGrid() {
+  const html = await api('grid');
+  if (!html.includes('tgme_widget_message')) throw new Error('Невідомий формат сторінки');
+  return parseGrid(html);
+}
+const ORDER = ['unknown', 'ok', 'schedules', 'attack', 'emergency'];
+export const gridSummary = (posts, now = Date.now()) => posts.filter(p => now - p.at < 32 * HOUR).map(p => gridLevel(p.text))
+  .reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), 'unknown');
+/** Аварійні діють, доки Укренерго не написало про інше, і не довше 12 годин. */
+export const emergencyNow = (posts, now = Date.now()) => posts.filter(p => now - p.at < 12 * HOUR).sort((a, b) => b.at - a.at)
+  .map(p => gridLevel(p.text)).find(l => l !== 'unknown') === 'emergency';
+
+/* ───────── Місто ───────── */
+const LAT = 49.5883, LON = 34.5514;
+const WMO = [[[0], 'Ясно'], [[1], 'Малохмарно'], [[2], 'Мінлива хмарність'], [[3], 'Хмарно'], [[45, 48], 'Туман'], [[51, 53, 55, 56, 57], 'Мряка'],
+  [[61, 63, 65, 66, 67], 'Дощ'], [[71, 73, 75, 77], 'Сніг'], [[80, 81, 82], 'Злива'], [[85, 86], 'Снігопад'], [[95, 96, 99], 'Гроза']];
+const AQI = [[20, 'Відмінне', 'ok'], [40, 'Добре', 'ok'], [60, 'Помірне', 'warn'], [80, 'Погане', 'danger'], [100, 'Дуже погане', 'danger'], [Infinity, 'Небезпечне', 'danger']];
+export async function loadWeather() {
+  const q = `latitude=${LAT}&longitude=${LON}&timezone=Europe%2FKyiv&current=`;
+  const [w, a] = await Promise.allSettled([
+    get(`https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m`),
+    get(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}european_aqi`)
+  ]);
+  if (w.status !== 'fulfilled') throw w.reason;
+  const c = json(w.value).current, aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
+  const air = aqi == null ? null : AQI.find(x => aqi <= x[0]);
+  return {
+    temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature),
+    text: WMO.find(x => x[0].includes(c.weather_code))?.[1] || '', aqi: aqi == null ? null : Math.round(aqi), air: air?.[1], airTone: air?.[2]
+  };
+}
+export async function loadCurrency() {
+  const one = async c => json(await get(`https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=${c}&json`))[0];
+  const [usd, eur] = await Promise.all([one('USD'), one('EUR')]);
+  return { usd: usd.rate, eur: eur.rate, date: usd.exchangedate };
+}
+export function parseNews(html) {
+  const seen = new Set();
+  return [...doc(html).querySelectorAll('article.c-article-card')].map(a => {
+    const link = a.querySelector('a.c-article-card__headline');
+    return {
+      url: safeUrl(link?.getAttribute('href')), title: link?.querySelector('.c-article-card__headline-inner')?.textContent.trim(),
+      at: Date.parse(a.querySelector('time[datetime]')?.getAttribute('datetime')), image: safeUrl(a.querySelector('img')?.getAttribute('src'))
+    };
+  }).filter(n => n.url?.startsWith('https://suspilne.media/poltava/') && n.title && n.at && Date.now() - n.at < 72 * HOUR && !seen.has(n.url) && seen.add(n.url))
+    .sort((a, b) => b.at - a.at).slice(0, 20);
+}
+export const loadNews = async () => parseNews(await get('https://suspilne.media/poltava/'));
+
+export const CINEMA_URL = 'https://multiplex.ua/cinema/poltava/ekvator';
+/** { "2026-12-23": { "Назва": [{ time, url, format }] } } */
+export function parseCinema(html) {
+  const days = {};
+  for (const a of doc(html).querySelectorAll('a[data-session-id]')) {
+    const d = a.dataset.anchor || '', url = safeUrl(a.getAttribute('href')), time = a.textContent.match(/\b\d{1,2}:\d{2}\b/)?.[0];
+    if (!/^\d{8}$/.test(d) || !url || !time) continue;
+    const day = days[`${d.slice(4)}-${d.slice(2, 4)}-${d.slice(0, 2)}`] ||= {};
+    const list = day[a.dataset.name?.trim() || 'Фільм'] ||= [];
+    if (!list.some(s => s.url === url)) list.push({ time: time.padStart(5, '0'), url, format: a.querySelector('p.tag')?.textContent.trim() || '' });
+  }
+  for (const day of Object.values(days)) for (const l of Object.values(day)) l.sort((a, b) => a.time.localeCompare(b.time));
+  return Object.keys(days).length ? days : null;
+}
+export async function loadCinema() {
+  const d = parseCinema(await api('cinema'));
+  if (!d) throw new Error('Розклад не розпізнано');
+  return d;
+}
+
+/* ───────── Укриття: «Полтава Цифрова» (реєстр ДСНС) ───────── */
+/** Дані лежать у сторінці порталу як JSON усередині потоку Next.js. */
+export function parseShelters(html) {
+  let text = '';
+  const mark = 'self.__next_f.push([1,';
+  for (let at = html.indexOf(mark); at >= 0; at = html.indexOf(mark, at + 1)) {
+    const open = at + mark.length;
+    let i = open + 1;
+    while (i < html.length && html[i] !== '"') i += html[i] === '\\' ? 2 : 1;
+    try { text += JSON.parse(html.slice(open, i + 1)); } catch { /* пошкоджений шматок пропускаємо */ }
+  }
+  const arr = key => {
+    const at = text.indexOf(`"${key}":[`);
+    if (at < 0) return [];
+    const open = at + key.length + 3;
+    let depth = 0, str = false;
+    for (let i = open; i < text.length; i++) {
+      const c = text[i];
+      if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true;
+      else if (c === '[' || c === '{') depth++;
+      else if ((c === ']' || c === '}') && --depth === 0) return JSON.parse(text.slice(open, i + 1));
+    }
+    return [];
+  };
+  const s = v => (v == null ? '' : String(v).trim());
+  const ok = o => Number.isFinite(o?.lat) && Number.isFinite(o?.lng);
+  const list = arr('shelters').filter(ok).map(o => {
+    const bad = ['Не готова', 'Не рекомендоване до укриття'].includes(s(o.readiness)), town = s(o.settlement);
+    return {
+      la: o.lat, lo: o.lng, p: 0, t: s(o.institution), a: !town || town === 'Полтава' ? s(o.addr) : `с. ${town}, ${s(o.addr)}`,
+      c: +o.capacity || 0, k: s(o.kind), ac: s(o.access), r: s(o.readiness), m: o.lowMobility ? 1 : 0,
+      s: bad ? 2 : s(o.access) === 'Постійно відчинене для населення' ? 0 : 1
+    };
+  });
+  const points = arr('invincibility').filter(ok).map(o => ({
+    la: o.lat, lo: o.lng, p: 1, t: s(o.name), a: s(o.address).replace(/^місто\s+Полтава\s*,\s*/, ''), c: +o.capacity || 0,
+    k: '', ac: s(o.hours), r: '', m: /пандус/i.test(s(o.amenities)) ? 1 : 0, am: s(o.amenities), s: 0
+  }));
+  return list.length ? [...list, ...points] : null;
+}
+/** Копія реєстру, що лежить поруч із сайтом. */
+export const savedShelters = async () => json(await get("data/shelters.json", { cache: "default" }));
+/** Свіжий реєстр через проксі, інакше — збережена копія. */
+export async function loadShelters() {
+  try {
+    const list = parseShelters(await api("shelters", 35000));
+    if (list) return { list, at: Date.now() };
+  } catch { /* нижче — збережена копія */ }
+  return savedShelters();
+}
+
+/* ───────── Транспорт: gps.poltava.ua ───────── */
+export const ROUTES = [
+  ['trol', '2', 'Південний вокзал — с. Розсошенці'], ['trol', '3', 'Завод ГРЛ — Склозавод'], ['trol', '4', 'Завод ГРЛ — Південний вокзал'],
+  ['trol', '5', 'Кільцевий: Половки, Браїлки'], ['trol', '6', 'Завод ГРЛ — Південний вокзал'], ['trol', '7', "Інститут зв'язку — с. Розсошенці"],
+  ['trol', '12', "Інститут зв'язку — м-н Левада"], ['trol', '15', 'Кільцевий: Алмазний, Половки'], ['trol', '16', 'Київський вокзал — вул. Героїв України'],
+  ['bus', '21', 'Кільцевий: Половки, Браїлки'], ['bus', '22', 'Кільцевий: Алмазний, Половки'], ['bus', '31', 'с. Івонченці — Критий ринок'],
+  ['bus', '32', 'с. Вакуленці — Центр'], ['bus', '33', 'вул. Патріарха Мстислава — Обласна дослідна станція'], ['bus', '35', 'Критий ринок — МБЗ'],
+  ['bus', '36', 'Критий ринок — с. Лісок'], ['bus', '38', 'Критий ринок — с. Червоний Шлях'], ['bus', '39', 'Ринок — вул. Ромашкова'],
+  ['bus', '40', 'Критий ринок — с. Рибці'], ['bus', '42', 'Політехніка — вул. Семена Антонця'], ['bus', '45', 'Критий ринок — с. Дальні Яківці — с. Червоний Шлях'],
+  ['bus', '55', 'Критий ринок — с. Яківці'], ['bus', '56', 'Огнівка — Юрівка'], ['bus', '57', 'Огнівка — Юрівка'], ['bus', '58', 'Критий ринок — вул. Лугова'],
+  ['bus', '65', 'Критий ринок — с. Дублянщина']
+].map(([type, num, name]) => ({ id: `pt_${type}${num}`, type, num, name, kind: type === 'trol' ? 'Тролейбус' : 'Автобус' }));
+/** Скільки машин на лінії: { pt_trol5: 3, … }. */
+export async function loadTransport() {
+  const on = Object.fromEntries(json(await api('gps/online', 12000)).filter(Boolean).map(r => [`pt_${r.type}${r.route}`, r.online | 0]));
+  return Object.fromEntries(ROUTES.map(r => [r.id, on[r.id] || 0]));
+}
+/** X — широта, Y — довгота; 10000 — немає сигналу GPS. */
+export const loadCars = async id => (json(await api('gps/route?id=' + id, 12000)).rows || []).filter(r =>
+  +r.X > 49.3 && +r.X < 49.8 && +r.Y > 34.3 && +r.Y < 34.8 && (!r.Timestamp || Date.now() / 1000 - r.Timestamp < 900));
+export const loadPath = async id => json(await api('gps/path?id=' + id));
+export const loadStops = async id => json(await api('gps/stops?id=' + id));
+
+/* ───────── Датчик світла вдома: ntfy.sh ───────── */
+const NTFY = 'https://ntfy.sh';
+export function newTopic() {
+  const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
+  return 'ritm-' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => abc[b % abc.length]).join('');
+}
+export const normalizeTopic = s => s.trim().split('/').pop().toLowerCase().match(/^ritm-[a-z0-9]{12,40}$/)?.[0] || null;
+export function parseSensor(ndjson) {
+  const msgs = ndjson.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } })
+    .filter(o => o?.event === 'message' && o.tags?.some(t => t === 'ritm-on' || t === 'ritm-off'))
+    .map(o => {
+      const tag = p => o.tags.find(t => t.startsWith(p))?.slice(p.length);
+      return { on: o.tags.includes('ritm-on'), at: +tag('at-') || o.time * 1000, battery: tag('bat-') ? +tag('bat-') : null };
+    }).sort((a, b) => a.at - b.at);
+  const last = msgs.at(-1);
+  if (!last) return null;
+  let since = last.at;
+  for (const m of [...msgs].reverse()) { if (m.on !== last.on) break; since = m.at; }
+  return { on: last.on, since, seen: last.at, battery: last.battery };
+}
+export const loadSensor = async topic => parseSensor(await get(`${NTFY}/${topic}/json?poll=1&since=12h`));
+export function sensorStream(topic, onMessage) {
+  const es = new EventSource(`${NTFY}/${topic}/sse`);
+  es.onmessage = onMessage;
+  return es;
+}
+export async function publishSensor(topic, on, battery, changed) {
+  const at = Date.now();
+  await get(NTFY + '/', { method: 'POST', body: JSON.stringify({
+    topic, title: on ? '💡 Вдома є світло' : '🕯 Вдома немає світла',
+    message: `${changed ? 'З' : "Датчик на зв'язку ·"} ${kyiv(at).hhmm}${battery == null ? '' : ` · заряд датчика ${battery}%`}`,
+    tags: [on ? 'ritm-on' : 'ritm-off', `at-${at}`, ...(battery == null ? [] : [`bat-${battery}`]), ...(changed ? ['changed'] : [])],
+    priority: changed ? 4 : 1
+  }) });
+}

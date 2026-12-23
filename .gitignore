@@ -1,0 +1,13 @@
+# Cloudflare Wrangler
+.wrangler/
+node_modules/
+.dev.vars
+.env*
+
+# Редактори та система
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

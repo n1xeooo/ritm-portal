@@ -1,0 +1,17 @@
+// Офлайн-копія сайту: спершу мережа, без неї — збережене. Дані (/api, графіки) сюди не потрапляють.
+const CACHE = 'ritm-1';
+const SHELL = ['./', 'css/app.css', 'js/app.js', 'js/data.js', 'js/config.js', 'js/tips.js', 'js/games.js', 'js/map.js', 'img/icon.svg', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'data/shelters.json'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return;
+  e.respondWith(fetch(e.request).then(r => {
+    if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy))); }
+    return r;
+  }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) || Response.error()));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => (l[0] ? l[0].focus() : self.clients.openWindow('./'))));
+});

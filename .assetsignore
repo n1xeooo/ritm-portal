@@ -1,0 +1,12 @@
+worker.js
+wrangler.jsonc
+server.ps1
+README.md
+LICENSE
+docs
+.assetsignore
+.gitignore
+.gitattributes
+.git
+.wrangler
+node_modules
