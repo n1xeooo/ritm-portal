@@ -10,6 +10,8 @@ $handler = {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   [Net.ServicePointManager]::DefaultConnectionLimit = 24
   $gps = 'https://gps.poltava.ua/'
+  # Silpo stores in Poltava, same order as in worker.js.
+  $silpo = @('1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-d5cf071d641d', '1edb736b-f3e3-68ec-9f84-73524574f50b', '1ef5671c-11ba-692a-b390-0d58805ea694')
   $api = @{
     'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
     'cinema' = 'https://multiplex.ua/cinema/poltava/ekvator'; 'shelters' = 'https://online.poltava.ua/map/near'
@@ -18,10 +20,10 @@ $handler = {
     'events/concert' = 'https://concert.ua/uk/catalog/poltava/all-categories'
     'gps/online' = $gps + 'online.json'; 'gps/route' = $gps + 'routes/{0}.json'
     'goods/atb' = 'https://www.atbmarket.com/catalog/{0}?page={1}'
-    'goods/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset={2}&deliveryType=SelfPickup&includeChildCategories=true&category={0}'
+    'goods/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/{3}/products?limit=100&offset={2}&deliveryType=SelfPickup&includeChildCategories=true&category={0}'
     'goods/metro' = 'https://stores-api.zakaz.ua/stores/48215625/categories/{0}/products/?per_page=100&page={1}'
-    'search/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset=0&deliveryType=SelfPickup&search={0}'
-    'search/metro' = 'https://stores-api.zakaz.ua/stores/48215625/products/search/?q={0}&per_page=100'
+    'search/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/{3}/products?limit=100&offset={2}&deliveryType=SelfPickup&search={0}'
+    'search/metro' = 'https://stores-api.zakaz.ua/stores/48215625/products/search/?q={0}&per_page=100&page={1}'
     'gps/path' = $gps + 'path.php?act=path&id={0}'; 'gps/stops' = $gps + 'stops.php?act=stops&id={0}'
   }
   $mime = @{ '.html' = 'text/html'; '.js' = 'text/javascript'; '.css' = 'text/css'; '.json' = 'application/json'
@@ -38,21 +40,26 @@ $handler = {
       if ($find -and $ctx.Request.Url.Query -match '[?&]q=([^&]*)') { $id = [Uri]::UnescapeDataString($Matches[1]) }
       $rule = if ($find) { '^[\p{L}\p{N} .,%&+\u2019-]{2,60}$' } elseif ($goods) { '^[a-z0-9-]{3,60}$' } else { '^pt_(trol|bus)\d{1,3}$' }
       if ($api[$name].Contains('{0}') -and $id -cnotmatch $rule) { $res.StatusCode = 400; return }
-      $page = 1; [void][int]::TryParse([string]$ctx.Request.QueryString['page'], [ref]$page); $page = [Math]::Min(5, [Math]::Max(1, $page))
-      $slot = if ($goods) { "$name $id $page" } else { $name }
+      $page = 1; [void][int]::TryParse([string]$ctx.Request.QueryString['page'], [ref]$page); $page = [Math]::Min(12, [Math]::Max(1, $page))
+      $branch = 0; [void][int]::TryParse([string]$ctx.Request.QueryString['branch'], [ref]$branch); $branch = [Math]::Min($silpo.Count - 1, [Math]::Max(0, $branch))
+      $slot = if ($goods) { "$name $id $branch $page" } else { $name }
       $hit = $cache[$slot]
       if ($hit -and $hit.until -gt [DateTime]::UtcNow) { $bytes = $hit.bytes } else {
-      $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', [Uri]::EscapeDataString($id)).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('?page=1', ''))
+      $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', [Uri]::EscapeDataString($id)).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('{3}', $silpo[$branch]).Replace('?page=1', '')
+)
       if ($goods) { $rq.Headers['Accept-Language'] = 'uk' }
       $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
       try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }
       if ($name.StartsWith('news/')) { $bytes = [Text.Encoding]::UTF8.GetBytes([regex]::Replace([Text.Encoding]::UTF8.GetString($bytes), '(?s)<(content:encoded|yandex:full-text)>.*?</\1>', '')) }
       if ($name.StartsWith('events/')) { $bytes = [Text.Encoding]::UTF8.GetBytes((([regex]::Matches([Text.Encoding]::UTF8.GetString($bytes), '(?s)<script[^>]*ld\+json[^>]*>.*?</script>') | ForEach-Object { $_.Value }) -join "`n")) }
       if ($name -eq 'goods/atb') {
-        # One line per product: link, title, price, old price, unit, brand, photo.
+        # First line: number of pages. Then one line per product: link, title, price, old price, unit, brand, photo, 1 = out of stock.
         $res0 = @('catalog-item__title[\s\S]*?href="([^"]+)"', 'catalog-item__title[\s\S]*?<a[^>]*>([^<]*)', 'value="([\d.]+)" class="product-price__top', 'value="([\d.]+)" class="product-price__bottom', 'product-price__unit">([^<]*)', 'data-brand="([^"]*)', '<img src="([^"]+)" class="catalog-item__img')
-        $lines = [Text.Encoding]::UTF8.GetString($bytes) -split '<article' | Select-Object -Skip 1 | Where-Object { -not $_.Contains('catalog-item--not-available') } | ForEach-Object { $a = $_; ($res0 | ForEach-Object { ([regex]::Match($a, $_).Groups[1].Value -replace '\s+', ' ').Trim() }) -join "`t" }
-        $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
+        $html = [Text.Encoding]::UTF8.GetString($bytes); $last = 1
+        foreach ($m in [regex]::Matches($html, '[?&;]page=(\d+)')) { $last = [Math]::Max($last, [int]$m.Groups[1].Value) }
+        $lines = $html -split '<article' | Select-Object -Skip 1 | ForEach-Object { $a = $_; (@($res0 | ForEach-Object { ([regex]::Match($a, $_).Groups[1].Value -replace '\s+', ' ').Trim() }) + [string][int]$a.Contains('catalog-item--not-available')) -join "`t" }
+        $bytes = [Text.Encoding]::UTF8.GetBytes((@("#pages`t$last") + $lines) -join "`n")
+
       }
       if ($goods) { $cache[$slot] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(60) } }
       if ($name -match "^(news|events)/|^(cinema|shelters)$") { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(5) } }

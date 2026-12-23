@@ -42,7 +42,9 @@ const BASKET = [
 ].map(([cat, name, n, text, only]) => ({ id: name, cat, name, n, text, only }));
 export const BASKET_DEFAULT = ['Молоко', 'Яйця', 'Хліб', 'Масло', 'Гречка', 'Олія', 'Цукор', 'Картопля'];
 
-const load = (shop, id, page) => text(`goods/${shop}?id=${id}&page=${page}`);
+const LATIN = 'aceiopxyABCEHIKMOPTXkmt', CYRILLIC = 'асеіорхуАВСЕНІКМОРТХкмт';
+/** Магазини пишуть «Кaвa» і «Хлiб» упереміш із латиницею: на вигляд те саме, а пошук такого слова не бачить. */
+export const cyrillicOnly = s => (s || '').replace(/\p{L}+/gu, w => (/[\u0400-\u04FF]/.test(w) ? w.replace(/[a-z]/gi, c => CYRILLIC[LATIN.indexOf(c)] || c) : w));
 const text = async path => {
   const r = await fetch(`${API_BASE}/api/${path}`, { signal: AbortSignal.timeout(28000) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -50,21 +52,48 @@ const text = async path => {
 };
 const unesc = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
 const READ = {
-  silpo: t => JSON.parse(t).items.filter(p => p.stock > 0).map(p => ({ title: p.title, size: p.displayRatio, price: p.price, old: p.oldPrice, kilo: p.ratio === 'кг', brand: p.brandTitle, url: `https://silpo.ua/product/${p.slug}`, img: p.icon && `https://images.silpo.ua/products/300x300/webp/${p.icon}` })),
-  atb: t => t.split('\n').map(l => l.split('\t')).filter(l => +l[2]).map(([url, title, price, old, unit, brand, img]) => ({ title: unesc(title), price: +price, old: +old || null, kilo: unit === '/кг', brand: unesc(brand), url: 'https://www.atbmarket.com' + url, img: img?.startsWith('https') ? img : '' })),
-  metro: t => JSON.parse(t).results.filter(p => p.in_stock).map(p => ({ title: p.title, price: p.price / 100, old: p.discount?.status ? p.discount.old_price / 100 : null, kilo: p.unit === 'kg', brand: p.producer?.trademark, bundle: p.bundle, url: p.web_url, img: p.img?.s200x200 }))
+  silpo: t => JSON.parse(t).items.filter(p => p.price > 0).map(p => ({ title: cyrillicOnly(p.title), size: p.displayRatio, price: p.price, old: p.oldPrice, kilo: p.ratio === 'кг', gone: !(p.stock > 0), brand: cyrillicOnly(p.brandTitle), url: `https://silpo.ua/product/${p.slug}`, img: p.icon && `https://images.silpo.ua/products/300x300/webp/${p.icon}` })),
+  atb: t => t.split('\n').map(l => l.split('\t')).filter(l => +l[2]).map(([url, title, price, old, unit, brand, img, gone]) => ({ title: cyrillicOnly(unesc(title)), price: +price, old: +old || null, kilo: unit === '/кг', gone: gone === '1', brand: cyrillicOnly(unesc(brand)), url: 'https://www.atbmarket.com' + url, img: img?.startsWith('https') ? img : '' })),
+  metro: t => JSON.parse(t).results.filter(p => p.price > 0).map(p => ({ title: cyrillicOnly(p.title), price: p.price / 100, old: p.discount?.status ? p.discount.old_price / 100 : null, kilo: p.unit === 'kg', gone: !p.in_stock, brand: cyrillicOnly(p.producer?.trademark), bundle: p.bundle, url: p.web_url, img: p.img?.s200x200 }))
 };
-const FULL = { silpo: t => JSON.parse(t).items.length === 100, metro: t => JSON.parse(t).results.length === 100, atb: t => t.split('\n').length > 25 };
+/** Скільки сторінок у розділі чи пошуку; для АТБ це число сервер пише першим рядком. */
+const PAGES = { silpo: t => Math.ceil(JSON.parse(t).total / 100), metro: t => Math.ceil(JSON.parse(t).count / 100), atb: t => +t.match(/^#pages\t(\d+)/)?.[1] };
+const MAX_PAGES = 12;
+/** «Сільпо» віддає каталог лише окремого магазину, тож питаємо чотири полтавські (адреси — у worker.js). */
+const BRANCHES = { silpo: [0, 1, 2, 3] };
+/** Той самий товар із кількох магазинів мережі: беремо той, що в наявності, а з них — дешевший. */
+function merge(lists) {
+  const by = new Map();
+  for (const p of lists.flat()) { const o = by.get(p.url); if (!o || (p.gone === o.gone ? p.price < o.price : o.gone)) by.set(p.url, p); }
+  return [...by.values()];
+}
+/** Усі сторінки: перша каже, скільки їх, решту беремо по три одночасно. first — показати початок, gap — якоїсь сторінки так і не дочекалися. */
+async function loadPages(name, path, first, gap) {
+  const page = async (b, n) => { const t = await text(`${path}&branch=${b}&page=${n}&v=2`); return [READ[name](t), PAGES[name](t) || 1]; };
+  const twice = (b, n) => page(b, n).catch(() => page(b, n));
+  const branches = BRANCHES[name] || [0], starts = await Promise.allSettled(branches.map(b => twice(b, 1)));
+  if (starts.every(r => r.reason)) throw starts[0].reason;
+  const all = [], rest = [];
+  starts.forEach((r, i) => {
+    if (r.reason) return gap();
+    all.push(r.value[0]);
+    for (let n = 2; n <= Math.min(r.value[1], MAX_PAGES); n++) rest.push([branches[i], n]);
+  });
+  if (rest.length) first?.(merge(all));
+  await Promise.all([1, 2, 3].map(async () => { while (rest.length) try { all.push((await twice(...rest.shift()))[0]); } catch { gap(); } }));
+  return merge(all);
+}
 
 const number = s => +s.replace(',', '.');
 /** Кількість у кг, літрах або десятках; null — якщо магазин її не вказав. */
 export function amountOf(text, unit, dense = 1) {
   const t = text.toLowerCase().replace(/\s+/g, ' ');
   if (unit === '10 шт') { const m = [...t.matchAll(/(\d+)\s*шт/g)].at(-1); return m ? m[1] / 10 : null; }
-  const m = t.match(/(?:(\d+)\s*[xх×*]\s*)?(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л)(?![а-яіїєґ])/);
+  // Множник буває з обох боків: «30 ф/п x 2 г», «2г*25шт».
+  const m = t.match(/(?:(\d+)\s*(?:ф\/п|шт\.?|пак[а-я]*\.?)?\s*[xх×*]\s*)?(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л)(?![а-яіїєґ])(?:\s*[xх×*]\s*(\d+))?/);
   if (!m) return null;
   const small = m[3] === 'г' || m[3] === 'гр' || m[3] === 'мл', mass = m[3] !== 'мл' && m[3] !== 'л';
-  return (+m[1] || 1) * number(m[2]) / (small ? 1000 : 1) / (unit === 'л' && mass ? dense : 1) || null;
+  return (+m[1] || +m[4] || 1) * number(m[2]) / (small ? 1000 : 1) / (unit === 'л' && mass ? dense : 1) || null;
 }
 const FILLER = /^(молоко|питне|яйц[еяь]|курячи|куряче|харчови|столови|фас|фасован[аеи]|карт|лоток|пл|пет|тетра|пак|упаковка|уп|охолоджен[аеи]|крупа|цукор|сметана|кефир|масло|вершкове|солодковершкове|сир|хлиб|олия|соняшникова|вода|минеральна|борошно|пшеничне|макарони|вироби|макаронни|кава|рис|гречана|гречка|ультрапастеризоване|пастеризоване|коровяче|в|з|та|и|у|а|п|е|т|тм|гатунок|гат|вищий|ассортименти|асортименти)$/;
 /** Ключ «той самий товар»: бренд, фасовка, жирність і решта слів назви мають збігтися повністю. */
@@ -99,10 +128,13 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
   /** Поки людина друкує, поле не чіпаємо — міняється лише видача під ним. */
   function redraw() { const el = document.querySelector('#found'); if (!el || !typing()) return paint(); el.innerHTML = found(); document.querySelectorAll('[data-act=priceCat]').forEach(b => b.setAttribute('aria-pressed', !query() && b.dataset.v === cat)); }
 
+  /** Година, а якщо магазин чи сторінка не відповіли — хвилина. */
+  const fresh = g => g.at && Date.now() - g.at < (g.gap || Object.values(g.shops).includes(null) ? 60e3 : HOUR);
+
   function runSearch(c) {
     const g = G[c] ||= { shops: {}, def: { name: c.slice(1), unit: 'кг' } };
-    if (g.busy || (g.at && Date.now() - g.at < (Object.values(g.shops).includes(null) ? 60e3 : HOUR))) return;
-    g.busy = true;
+    if (g.busy || fresh(g)) return;
+    g.busy = true; g.gap = false;
     // Магазинам — слова, як їх написано; спрощені літери потрібні лише нам для порівняння.
     const { word, guess } = complete(q);
     const words = word.replace(/['`ʼ’]/g, '’').replace(/[^\p{L}\p{N} .,%&+’-]/gu, ' ').replace(/\s+/g, ' ').trim(), st = stems(words, !guess), raw = {}, show = () => { if (c === query()) redraw(); };
@@ -112,52 +144,39 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
         g.shops[name] = raw[name].map(p => ({ ...p, lead: rank(p, st) || (isBrand(p, brand) ? 2 : 0) })).filter(p => p.lead).map(p => priced(p, name, { unit: unitOf(p) }));
       }
       // Порівнюємо в одиниці, яку має більшість знайдених товарів.
-      const n = {}, all = SHOPS.flatMap(([s]) => g.shops[s] || []), lead = all.filter(p => p.lead > 1);
+      const n = {}, all = SHOPS.flatMap(([s]) => g.shops[s] || []), lead = all.filter(p => p.lead > 1 && !p.gone);
       g.lead = lead.length > 0;
       for (const p of lead.length ? lead : all) n[p.unit] = (n[p.unit] || 0) + 1;
       g.def.unit = Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'кг';
       show();
     };
-    const ask = async name => { try { raw[name] = READ[name](await text(`search/${name}?q=${encodeURIComponent(words)}`)); } catch { g.shops[name] = null; } settle(); };
+    const gap = () => { g.gap = true; };
+    // Першу сторінку показуємо одразу, решта доповнює список.
+    const ask = async name => { try { raw[name] = await loadPages(name, `search/${name}?q=${encodeURIComponent(words)}`, l => { raw[name] = l; settle(); }, gap); } catch { g.shops[name] = null; } settle(); };
     const others = Promise.all([ask('silpo'), ask('metro')]);
     const atb = async () => {
       let ids = atbSections(words);
       if (!ids.length) { await others; ids = atbSections(words, [...(g.shops.silpo || []), ...(g.shops.metro || [])]); }
       const seen = new Map();
       let ok = !ids.length;
-      await Promise.all(ids.map(async id => {
-        try {
-          for (let page = 1; page <= 4; page++) {
-            const t = await load('atb', id, page), l = READ.atb(t), fresh = l.filter(p => !seen.has(p.url));
-            ok = true; fresh.forEach(p => seen.set(p.url, p));
-            if (!fresh.length || !FULL.atb(t)) break;
-          }
-        } catch { /* інші розділи могли відповісти */ }
-      }));
+      // Якщо один розділ не відповів, інші все одно показуємо.
+      await Promise.all(ids.map(id => loadPages('atb', `goods/atb?id=${id}`, null, gap).then(l => { ok = true; l.forEach(p => seen.set(p.url, p)); }, gap)));
       if (ok) raw.atb = [...seen.values()]; else g.shops.atb = null;
       settle();
     };
     Promise.all([others, atb()]).then(() => { g.at = Date.now(); g.busy = false; show(); });
   }
 
-  async function loadShop(c, name, part) {
-    const def = CATS[c], out = [], seen = new Set();
-    for (let page = 1; page <= 3; page++) {
-      const text = await load(name, def[name], page), list = READ[name](text), fresh = list.filter(p => !seen.has(p.url));
-      fresh.forEach(p => seen.add(p.url)); out.push(...fresh);
-      if (!fresh.length || !FULL[name](text)) break;
-      part(refine(c, name, out));
-    }
-    return refine(c, name, out);
-  }
+  const loadShop = async (c, name, part) => refine(c, name, await loadPages(name, `goods/${name}?id=${CATS[c][name]}`, l => part(refine(c, name, l)), () => { G[c].gap = true; }));
+  /** Розділ показуємо цілком, а other — товар іншого виду (згущене серед молока): у порівняння не йде. В АТБ розділи спільні, тож чуже відкидаємо. */
   function refine(c, name, out) {
     const def = CATS[c];
-    return out.filter(p => { const t = normalize(p.title); return (!def.yes || def.yes.test(t)) && !def.no?.test(t); }).map(p => priced(p, name, def));
+    return out.flatMap(p => { const t = normalize(p.title), named = !def.yes || def.yes.test(t); return named || name !== 'atb' ? { ...priced(p, name, def), other: !named || !!def.no?.test(t) } : []; });
   }
   function priced(p, name, def) {
       const one = p.kilo ? 1 : def.unit === 'шт' ? 1 : (p.size && amountOf(p.size, def.unit, def.dense)) || amountOf(p.title, def.unit, def.dense);
       // METRO продає й упаковками: «0,75л 6шт» — ціна за всі шість; якщо «6х0,75л», множник уже врахований.
-      const packed = p.bundle > 1 && !p.kilo && def.unit !== '10 шт' && !/\d\s*[xх×*]\s*\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л)/i.test(p.title);
+      const packed = p.bundle > 1 && !p.kilo && def.unit !== '10 шт' && !/\d\s*[xх×*]\s*\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л)|\d\s*(?:кг|г|мл|л)\s*[xх×*]\s*\d/i.test(p.title);
       const amount = one && packed ? one * p.bundle : one, x = { ...p, shop: name, unit: def.unit, amount, per: amount ? p.price / amount : null };
       return { ...x, key: keyOf(x) };
   }
@@ -176,14 +195,14 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
   function need(c) {
     if (c[0] === '?') return runSearch(c);
     const g = G[c] ||= { shops: {} };
-    if (g.busy || (g.at && Date.now() - g.at < (Object.values(g.shops).includes(null) ? 60e3 : HOUR))) return;
-    g.busy = true;
+    if (g.busy || fresh(g)) return;
+    g.busy = true; g.gap = false;
     wait.push(c); pump();
   }
   const list = (c, name) => G[c]?.shops[name];
   /** Найдешевше за одиницю серед звичайних фасовок. */
   function best(c, name, only) {
-    const l = list(c, name)?.filter(p => p.per && p.amount <= (defOf(c).max || 5) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || (t => only.test(t) && !(KINDS[c] && DONE.test(t)))(normalize(p.title))));
+    const l = list(c, name)?.filter(p => p.per && !p.gone && !p.other && p.amount <= (defOf(c).max || 5) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || (t => only.test(t) && !(KINDS[c] && DONE.test(t)))(normalize(p.title))));
     // У пошуку «шоколад» — спершу те, що так і зветься, а не бісквіт «Шоколад».
     return l?.length ? l.reduce((a, b) => ((b.lead || 0) - (a.lead || 0) || a.per - b.per) > 0 ? b : a) : null;
   }
@@ -204,15 +223,18 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
 
   const photo = p => `<span class="ph">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
   const link = (p, html, cls) => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${html}</a>`;
-  const per = p => (p.per ? `${money(p.per)} за ${p.unit}` : 'кількість не вказано');
-  const offer = p => link(p, `${photo(p)}<span><b>${esc(p.title)}</b><small>${shopName[p.shop]} · ${per(p)}</small></span><strong>${money(p.price)}${p.old > p.price ? `<s>${money(p.old)}</s>` : ''}</strong>`, 'offer');
+  /** «Сільпо» пише фасовку окремо від назви: «Молоко «Ферма» 2,5%, 900г». */
+  const fullTitle = p => (p.size && !p.kilo ? `${p.title}, ${p.size}` : p.title);
+  /** Дрібний підпис «46,66 грн за л»: за ним порівнюємо різні упаковки. Ваговому й штучному не потрібен. */
+  const perUnit = p => (p.per && !p.kilo && p.unit !== 'шт' ? `${money(p.per)} грн за ${p.unit}` : '');
+  const offer = p => link(p, `${photo(p)}<span><b>${esc(fullTitle(p))}</b><small>${[shopName[p.shop], p.gone && 'немає в наявності', perUnit(p)].filter(Boolean).join(' · ')}</small></span><strong${p.gone ? ' class="muted"' : ''}>${money(p.price)} грн${p.kilo ? '<small>за кг</small>' : ''}${p.old > p.price ? `<s>${money(p.old)}</s>` : ''}</strong>`, 'offer');
   function same() {
     const by = {};
-    for (const [s] of SHOPS) for (const p of list(cur(), s) || []) if (p.key) ((by[p.key] ||= {})[s] ||= p);
+    for (const [s] of SHOPS) for (const p of list(cur(), s) || []) if (p.key && !p.gone) ((by[p.key] ||= {})[s] ||= p);
     return Object.values(by).map(g => Object.values(g).sort((a, b) => a.price - b.price)).filter(g => g.length > 1).sort((a, b) => (b.at(-1).price - b[0].price) - (a.at(-1).price - a[0].price));
   }
   function results() {
-    const c = cur(), unit = defOf(c).unit, order = p => (p.lead === 1 ? 4 : 0) + (p.unit === unit ? 0 : 2) + (p.per ? 0 : 1);
+    const c = cur(), unit = defOf(c).unit, order = p => (p.gone ? 8 : 0) + (p.lead === 1 || p.other ? 4 : 0) + (p.unit === unit ? 0 : 2) + (p.per ? 0 : 1);
     const all = SHOPS.flatMap(([s]) => list(c, s) || []).filter(p => !shop || p.shop === shop).sort((a, b) => order(a) - order(b) || (a.per ?? a.price) - (b.per ?? b.price));
     if (!all.length) return !G[c].busy ? card('<p class="muted">Нічого не знайдено. Спробуйте коротшу назву або інший магазин.</p>') : card('<div class="skel"></div><div class="skel"></div>');
     return card(`<div class="offers">${all.slice(0, shown).map(offer).join('')}</div>${all.length > shown ? `<button class="btn soft" data-act="priceMore">Показати ще (${all.length - shown})</button>` : ''}`);
@@ -224,11 +246,12 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
     const cat = cur();
     need(cat);
     const hint = q.trim() && complete(q), chips = hint?.guess ? `<div class="scroll" role="group" aria-label="Підказки">${[hint.word, ...hint.more].map((w, i) => `<button class="chip" data-act="priceWord" data-v="${esc(w)}" aria-pressed="${!i}">${esc(w)}</button>`).join('')}</div>` : '';
-    const def = defOf(cat), tops = SHOPS.map(([s]) => best(cat, s)), ready = !G[cat].busy && tops.filter(Boolean).length > 1, min = mins(tops.map(p => p?.per)), twins = same();
+    const tops = SHOPS.map(([s]) => best(cat, s)), ready = !G[cat].busy && tops.filter(Boolean).length > 1, min = mins(tops.map(p => p?.per)), twins = same();
     const failed = SHOPS.filter(([s]) => list(cat, s) === null).map(s => s[1]);
-    return `${chips}${KINDS[cat] ? card(table(KINDS[cat])) : `<div class="three tops">${SHOPS.map(([s, name], i) => { const p = tops[i]; return p ? link(p, `<div class="line"><span>${name}</span>${!ready ? '' : p.per === min ? '<em>Найдешевше</em>' : `<small>дорожче на ${money(p.per - min)}</small>`}</div><p class="sum">${money(p.per)} <small>грн за ${def.unit}</small></p><div class="pick">${photo(p)}<span>${esc(p.title)}<small>${money(p.price)} грн</small></span></div>`, `card${ready && p.per === min ? ' win' : ''}`) : card(`<div class="line"><span>${name}</span></div>${waiting(cat, s) ? '<div class="skel"></div>' : `<p class="muted">${list(cat, s) === null ? 'Магазин зараз не відповідає.' : 'Такого товару немає.'}</p>`}`); }).join('')}</div>`}
+    return `${chips}${KINDS[cat] ? card(table(KINDS[cat])) : `<div class="three tops">${SHOPS.map(([s, name], i) => { const p = tops[i]; return p ? link(p, `<div class="line"><span>${name}</span>${ready && p.per === min ? '<em>Найвигідніше</em>' : ''}</div><p class="sum">${money(p.price)} грн<small>${p.kilo ? 'за кг' : perUnit(p)}</small></p><div class="pick">${photo(p)}<span>${esc(fullTitle(p))}</span></div>`, `card${ready && p.per === min ? ' win' : ''}`) : card(`<div class="line"><span>${name}</span></div>${waiting(cat, s) ? '<div class="skel"></div>' : `<p class="muted">${list(cat, s) === null ? 'Магазин зараз не відповідає.' : list(cat, s).some(p => !p.gone) ? 'Схожі товари є у списку нижче.' : list(cat, s).length ? 'Зараз немає в наявності.' : 'Такого товару немає.'}</p>`}`); }).join('')}</div>`}
       ${failed.length && !G[cat].busy ? `<p class="row"><button class="btn soft" data-act="priceRetry">Спробувати ще раз: ${failed.join(', ')}</button></p>` : ''}
-      ${twins.length ? card(`${head('swap', 'Однаковий товар у різних магазинах')}<div class="twins">${twins.slice(0, 12).map(g => `<div class="twin">${photo(g.find(p => p.img) || g[0])}<div><b>${esc(g[0].title)}</b><p>${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g[0].price === g[1].price ? '' : 'low')).join('')}</p></div></div>`).join('')}</div>`) : ''}
+      ${twins.length ? card(`${head('swap', 'Однаковий товар у різних магазинах')}<div class="twins">${twins.slice(0, 12).map(g => `<div class="twin">${photo(g.find(p => p.img) || g[0])}<div><b>${esc(fullTitle(g[0]))}</b><p>
+${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g[0].price === g[1].price ? '' : 'low')).join('')}</p></div></div>`).join('')}</div>`) : ''}
       <h2 class="section">Усі пропозиції</h2><div class="tools"><label class="select">Магазин<select data-act="priceShop"><option value="">Усі магазини</option>${SHOPS.map(([s, n]) => `<option value="${s}" ${s === shop ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div id="results">${results()}</div>`;
   }
@@ -242,7 +265,8 @@ export function createPrices({ S, esc, ic, card, head, go, paint, save }) {
       ${card(rows.length ? `${full.length ? `<div role="status"><p class="title">${left ? 'Збираю ціни…' : `Найдешевше: ${who}`}</p><p class="muted">${left ? `Залишилося товарів: ${left}` : `Різниця з найдорожчим — ${money(max - min)} грн`}</p></div>` : '<p class="muted" role="status">Збираю ціни в магазинах…</p>'}${table(rows, foot)}${full.length < rows.length && !left ? '<p class="muted small">У суму входять лише товари, які є в усіх трьох магазинах.</p>' : ''}` : '<p class="muted">Оберіть хоча б один товар.</p>')}</div>`;
   }
   const view = () => `<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : viewBasket()}
-    <p class="foot">Ціни з онлайн-каталогів, оновлюються раз на годину: Сільпо — вул. Європейська, 60А, METRO — Полтава, АТБ — загальний каталог без вибору міста; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
+    <p class="foot">Ціни з онлайн-каталогів, оновлюються раз на годину: Сільпо — найнижча ціна серед магазинів Полтави, METRO — Полтава,
+ АТБ — загальний каталог без вибору міста; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
 
   return {
     card: pricesCard, view, wantHome: () => new Set(HOME.map(b => b.cat)).forEach(need),

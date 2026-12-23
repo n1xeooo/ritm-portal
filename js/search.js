@@ -5,7 +5,13 @@ const clean = s => normalize(s).replace(/[^a-zа-я0-9%]+/g, ' ').trim();
 /** Основи слів запиту: «яблука» знаходить і «яблуко». open — слово може бути недописане, тоді вистачає початку. */
 export const stems = (q, open) => clean(q).split(' ').filter(w => w.length > 1 || /\d/.test(w)).map(w => (w.length > 3 && w.replace(/[аеиоуюяйь]{1,2}$/, '')) || w).map(w => (open ? w + '*' : w));
 const ENDING = /^[аеиоуюяйь]{0,2}(м|х|в|к|ми)?$/;
-const same = (word, stem) => word === stem || (stem.endsWith('*') && word.startsWith(stem.slice(0, -1))) || (word.startsWith(stem) && (stem.length > 4 || /^[a-z0-9]/.test(stem) || ENDING.test(word.slice(stem.length))));
+const SOUNDS = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ь: '', ю: 'iu', я: 'ia' };
+/** Як слово звучить — однаково для «ліптон» і Lipton, «нескафе» і Nescafe. */
+export const sound = w => w.replace(/[а-я]/g, c => SOUNDS[c] ?? c).replace(/ph/g, 'f').replace(/ch/g, '+').replace(/ck/g, 'k').replace(/[cq]/g, 'k').replace(/w/g, 'v').replace(/y/g, 'i').replace(/\+/g, 'ch').replace(/(.)\1+/g, '$1');
+const latin = w => /^[a-z0-9]/.test(w);
+/** Марка, набрана іншою абеткою. */
+const alike = (word, stem) => stem.length > 3 && latin(word) !== latin(stem) && sound(word).startsWith(sound(stem));
+const same = (word, stem) => alike(word, stem.replace('*', '')) || word === stem || (stem.endsWith('*') && word.startsWith(stem.slice(0, -1))) || (word.startsWith(stem) && (stem.length > 4 || /^[a-z0-9]/.test(stem) || ENDING.test(word.slice(stem.length))));
 /** 0 — не те; 1 — згадано в назві; 2 — саме цей товар: слова стоять на її початку або це його марка; 3 — з них назва починається. */
 export function rank(p, st) {
   const words = clean(`${p.title} ${p.brand || ''}`).split(' ');
@@ -33,7 +39,8 @@ const lookup = words => [...new Set(words.flatMap(w => ATB.filter(([re]) => re.t
 /** Спершу за словами запиту; для марок — за тим, чим цей товар є в інших магазинах. */
 export function atbSections(q, others) {
   const direct = lookup(clean(q).split(' '));
-  if (direct.length || !others) return direct.slice(0, 3);
+  if (direct.length || !others) return direct.slice(0, 5)
+;
   const votes = {};
   for (const p of others.slice(0, 40)) for (const id of lookup(clean(p.title).split(' ').slice(0, 2))) votes[id] = (votes[id] || 0) + 1;
   return Object.entries(votes).sort((a, b) => b[1] - a[1]).slice(0, 2).map(v => v[0]);
