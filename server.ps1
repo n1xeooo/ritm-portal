@@ -20,6 +20,8 @@ $handler = {
     'goods/atb' = 'https://www.atbmarket.com/catalog/{0}?page={1}'
     'goods/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset={2}&deliveryType=SelfPickup&includeChildCategories=true&category={0}'
     'goods/metro' = 'https://stores-api.zakaz.ua/stores/48215625/categories/{0}/products/?per_page=100&page={1}'
+    'search/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset=0&deliveryType=SelfPickup&search={0}'
+    'search/metro' = 'https://stores-api.zakaz.ua/stores/48215625/products/search/?q={0}&per_page=100'
     'gps/path' = $gps + 'path.php?act=path&id={0}'; 'gps/stops' = $gps + 'stops.php?act=stops&id={0}'
   }
   $mime = @{ '.html' = 'text/html'; '.js' = 'text/javascript'; '.css' = 'text/css'; '.json' = 'application/json'
@@ -31,14 +33,16 @@ $handler = {
     if ($path.StartsWith('/api/')) {
       $name = $path.Substring(5); $id = [string]$ctx.Request.QueryString['id']
       if (-not $api.ContainsKey($name)) { $res.StatusCode = 404; return }
-      $goods = $name.StartsWith('goods/')
-      $rule = if ($goods) { '^[a-z0-9-]{3,60}$' } else { '^pt_(trol|bus)\d{1,3}$' }
+      $find = $name.StartsWith('search/'); $goods = $find -or $name.StartsWith('goods/')
+      # QueryString decodes with the system code page, so the search words are read as UTF-8 here.
+      if ($find -and $ctx.Request.Url.Query -match '[?&]q=([^&]*)') { $id = [Uri]::UnescapeDataString($Matches[1]) }
+      $rule = if ($find) { '^[\p{L}\p{N} .,%&+\u2019-]{2,60}$' } elseif ($goods) { '^[a-z0-9-]{3,60}$' } else { '^pt_(trol|bus)\d{1,3}$' }
       if ($api[$name].Contains('{0}') -and $id -cnotmatch $rule) { $res.StatusCode = 400; return }
       $page = 1; [void][int]::TryParse([string]$ctx.Request.QueryString['page'], [ref]$page); $page = [Math]::Min(5, [Math]::Max(1, $page))
       $slot = if ($goods) { "$name $id $page" } else { $name }
       $hit = $cache[$slot]
       if ($hit -and $hit.until -gt [DateTime]::UtcNow) { $bytes = $hit.bytes } else {
-      $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', $id).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('?page=1', ''))
+      $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', [Uri]::EscapeDataString($id)).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('?page=1', ''))
       if ($goods) { $rq.Headers['Accept-Language'] = 'uk' }
       $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
       try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }

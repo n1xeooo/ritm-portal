@@ -1,7 +1,7 @@
 // Cloudflare Worker: віддає сайт і маленький проксі для джерел без CORS.
 // Проксі пускає лише до перелічених нижче адрес — довільні сайти через нього не відкрити.
 const GPS = 'https://gps.poltava.ua/';
-const GOODS = /^[a-z0-9-]{3,60}$/, TRACK = /^pt_(trol|bus)\d{1,3}$/;
+const GOODS = /^[a-z0-9-]{3,60}$/, TRACK = /^pt_(trol|bus)\d{1,3}$/, WORDS = /^[\p{L}\p{N} .,%&+’-]{2,60}$/u;
 const ROUTES = {
   alerts: { url: () => 'https://api.alerts.in.ua/v3/alerts/active.md', ttl: 15 },
   grid: { url: () => 'https://t.me/s/Ukrenergo', ttl: 60 },
@@ -17,6 +17,9 @@ const ROUTES = {
   'goods/atb': { url: (id, p) => `https://www.atbmarket.com/catalog/${id}${p > 1 ? '?page=' + p : ''}`, ttl: 3600, trim: 'atb', id: GOODS },
   'goods/silpo': { url: (id, p) => `https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset=${(p - 1) * 100}&deliveryType=SelfPickup&includeChildCategories=true&category=${id}`, ttl: 3600, id: GOODS },
   'goods/metro': { url: (id, p) => `https://stores-api.zakaz.ua/stores/48215625/categories/${id}/products/?per_page=100&page=${p}`, ttl: 3600, id: GOODS },
+  // Пошук за назвою; АТБ свій пошук роботам не дозволяє, тому його тут немає.
+  'search/silpo': { url: q => `https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset=0&deliveryType=SelfPickup&search=${encodeURIComponent(q)}`, ttl: 3600, q: true },
+  'search/metro': { url: q => `https://stores-api.zakaz.ua/stores/48215625/products/search/?q=${encodeURIComponent(q)}&per_page=100`, ttl: 3600, q: true },
   'gps/online': { url: () => GPS + 'online.json', ttl: 10 },
   'gps/route': { url: id => `${GPS}routes/${id}.json`, ttl: 4, id: TRACK },
   'gps/path': { url: id => `${GPS}path.php?act=path&id=${id}`, ttl: 86400, id: TRACK },
@@ -42,13 +45,13 @@ export default {
     const name = url.pathname.slice(5);
     const route = Object.hasOwn(ROUTES, name) ? ROUTES[name] : null;
     if (!route) return fail(404, 'Немає такого джерела');
-    const id = route.id ? url.searchParams.get('id') || '' : '';
-    if (route.id && !route.id.test(id)) return fail(400, 'Невідомий запит');
+    const rule = route.q ? WORDS : route.id, id = rule ? url.searchParams.get(route.q ? 'q' : 'id') || '' : '';
+    if (rule && !rule.test(id)) return fail(400, 'Невідомий запит');
     const page = Math.min(5, Math.max(1, url.searchParams.get('page') | 0));
 
     // Спільний кеш: скільки б людей не відкрило сайт, джерело отримує приблизно один запит за ttl секунд.
     const cache = caches.default;
-    const key = new Request(`${url.origin}/api/${name}?id=${id}&page=${page}`);
+    const key = new Request(`${url.origin}/api/${name}?id=${encodeURIComponent(id)}&page=${page}`);
     const hit = await cache.match(key);
     if (hit) return hit;
     try {
