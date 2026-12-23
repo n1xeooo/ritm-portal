@@ -4,6 +4,8 @@ import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
 import { transportMap, shelterMap } from './map.js';
 import { RELEASES, REPO } from './config.js';
+import { createPortal } from './portal.js';
+import { createPrices, BASKET_DEFAULT } from './prices.js';
 
 const { QUEUES, SLOTS, kyiv, addDays, dm, slotTime } = X;
 const $ = (s, r = document) => r.querySelector(s);
@@ -14,17 +16,20 @@ const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const DEFAULTS = {
   queue: '1.1', places: [], versions: {}, fetchedAt: 0, noToday: false, grid: [], onboarded: false,
   theme: 'dark', accent: 0, amoled: true, glass: true, reportsOn: false, reports: [],
-  order: { home: ['hero', 'now', 'currency', 'news'], city: ['alert', 'grid', 'transport', 'cinema', 'games'] },
+  order: { home: ['now', 'hero', 'news', 'prices', 'phones', 'events', 'cinema', 'version', 'currency'], city: ['alert', 'grid', 'transport', 'cinema', 'games'] },
   notify: false, nLight: true, lead: 15, nChanges: true, nEmergency: true, nAlerts: true, nMorning: false, nTomorrow: true, nNews: false,
   quiet: false, quietFrom: 23, quietTo: 7, pending: [], sent: {}, lastAlert: null, lastNews: 0,
-  watch: null, watchLast: null, sensorOn: false, sensorTopic: null, compare: '', promoHiddenAt: 0
+  watch: null, watchLast: null, sensorOn: false, sensorTopic: null, compare: '', promoHiddenAt: 0, hidden: [], basket: BASKET_DEFAULT
 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ritm') || '{}') }; } catch { /* пошкоджені дані — починаємо спочатку */ }
-const save = () => { try { localStorage.setItem('ritm', JSON.stringify(S)); } catch { /* сховище вимкнено або повне */ } };
+// Стандартний порядок до появи цін: світло більше не стоїть першим. Власний порядок не чіпаємо.
+if (S.order?.home?.join() === 'hero,now,news,events,phones,cinema,version,currency') S.order = { ...S.order, home: DEFAULTS.order.home };
+let wiped = false;
+const save = () => { if (!wiped) try { localStorage.setItem('ritm', JSON.stringify(S)); } catch { /* сховище вимкнено або повне */ } };
 
 /** Дані з мережі: { data, at, error, busy }. */
-const D = Object.fromEntries(['alerts', 'grid', 'weather', 'currency', 'news', 'transport', 'cinema', 'shelters', 'sensor', 'schedule'].map(k => [k, {}]));
+const D = Object.fromEntries(['alerts', 'grid', 'weather', 'currency', 'news', 'transport', 'cinema', 'shelters', 'sensor', 'schedule', 'events', 'releases', 'places'].map(k => [k, {}]));
 let route = '', day = 'today', cinemaDay = null, editing = false, gridOpen = false, pastOpen = false, stopView = null, last = '', tipSeed = Math.random() * 1000 | 0;
 
 /* ───────── Іконки ───────── */
@@ -36,6 +41,10 @@ const I = {
   share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.600 10.500l6.800-4M8.600 13.500l6.800 4', chart: 'M5 20v-6M10 20V9M15 20v-9M20 20V5',
   news: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 13h7M7 16h4', bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4', x: 'M6 6l12 12M18 6 6 18', plus: 'M12 5v14M5 12h14', refresh: 'M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5',
   play: 'M7 8h10a5 5 0 0 1 0 10c-2 0-2.500-2-5-2s-3 2-5 2A5 5 0 0 1 7 8zM8 11v4M6 13h4M16 13v.01', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', phone: 'M7 3h10v18H7zM11 18h2', palette: 'M12 3a9 9 0 1 0 0 18c2 0 1.500-2 1-3s0-2 2-2h3c2 0 3-2 3-4 0-5-4-9-9-9zM8 11v.01M12 8v.01M16 10v.01', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01',
+  cart: 'M3 4h2.500l2.200 11h10l2.300-8H6.500M9 20v.01M17 20v.01', swap: 'M4 8h15l-3-3M20 16H5l3 3', eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  ticket: 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v12',
+  sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400', moon: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z', cloud: 'M7 18.500a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18.500z',
+  rain: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500', snow: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8 19v.01M12 18v.01M16 19v.01M10 21.500v.01M14 21.500v.01', fog: 'M7 14a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 14zM5 17.500h14M8 20.500h8', storm: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M13 12l-3 4.500h4L11.500 21', wind: 'M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'
 };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -91,6 +100,15 @@ function bar(s, now) {
     return `<i class="${cls}" style="flex:${w} 0 0;--past:${past}%"></i>`;
   }).join('')}${now == null ? '' : `<b style="left:${now / 864}%"></b>`}</div><div class="scale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>`;
 }
+/** Доба як циферблат: північ угорі, минуле бліде, жовта точка — зараз. */
+function dial(s, now) {
+  const R = 100, arc = (a, b, c) => (b - a < 1 ? '' : `<circle class="arc ${c}" r="${R}" pathLength="1440" stroke-dasharray="${b - a} ${1440 - b + a}" stroke-dashoffset="${-a}"/>`);
+  const at = (m, r) => { const x = m / 1440 * 2 * Math.PI; return [Math.sin(x) * r, -Math.cos(x) * r].map(n => n.toFixed(1)); };
+  const arcs = runs(s).map(r => { const a = r.from * 30 + 3, b = r.to * 30 - 3, c = r.off ? 'off' : 'on', m = Math.min(b, Math.max(a, now)); return arc(a, m, c + ' past') + arc(m, b, c); }).join('');
+  const ticks = Array.from({ length: 24 }, (_, h) => { const [x, y] = at(h * 60, 84), [u, v] = at(h * 60, h % 6 ? 81 : 78); return `<line class="tick${h % 6 ? '' : ' h6'}" x1="${x}" y1="${y}" x2="${u}" y2="${v}"/>`; }).join('');
+  const [nx, ny] = at(now, R);
+  return `<svg viewBox="-128 -128 256 256" role="img" aria-label="Вимкнення сьогодні: ${esc(outText(s))}"><mask id="sweep" maskUnits="userSpaceOnUse" x="-128" y="-128" width="256" height="256"><circle class="sweep" r="${R}" pathLength="1440" transform="rotate(-90)"/></mask><circle class="track" r="${R}"/><g mask="url(#sweep)"><g transform="rotate(-90)">${arcs}</g></g>${ticks}${[0, 6, 12, 18].map(h => { const [x, y] = at(h * 60, 119); return `<text x="${x}" y="${y}">${h}</text>`; }).join('')}<circle class="halo" cx="${nx}" cy="${ny}" r="10"/><circle class="now" cx="${nx}" cy="${ny}" r="10"/></svg>`;
+}
 const outText = (s, from = 0) => runs(s).filter(r => r.off && r.to > from).map(r => `${slotTime(r.from)}–${slotTime(r.to)}`).join(', ') || 'немає';
 
 /* ───────── Завантаження ───────── */
@@ -126,14 +144,17 @@ function changeNotice(q, date, was, now, isNext, tracking) {
   if (parts.length) queueNotice(`${qName(q)}: графік на ${isNext ? 'завтра' : 'сьогодні'} змінено`, `${parts.slice(0, 3).join('. ')}\nВимкнення: ${outText(now, from)}`, `chg${date}${q}`);
 }
 const JOBS = {
-  schedule: { every: MIN, hidden: 3 * MIN, run: refreshSchedule },
+  schedule: { every: MIN, hidden: 3 * MIN, run: refreshSchedule, when: () => S.onboarded || /^(svitlo|nal)/.test(route) },
   alerts: { every: 20e3, hidden: MIN, run: X.loadAlerts, done: onAlerts },
   grid: { every: 10 * MIN, hidden: 10 * MIN, run: X.loadGrid, done: onGrid },
   weather: { every: 15 * MIN, run: X.loadWeather },
   currency: { every: HOUR, run: X.loadCurrency },
   news: { every: 10 * MIN, hidden: 30 * MIN, run: X.loadNews, done: onNews },
   transport: { every: MIN, run: X.loadTransport },
-  cinema: { every: HOUR, run: X.loadCinema, when: () => /^(poltava|kino)/.test(route) },
+  cinema: { every: HOUR, run: X.loadCinema, when: () => /^($|poltava|kino)/.test(route) },
+  events: { every: HOUR, run: X.loadEvents, when: () => /^($|afisha)/.test(route) },
+  releases: { every: 6 * HOUR, run: X.loadReleases, when: () => /^($|zastosunok)/.test(route) },
+  places: { every: DAY, run: X.loadPlaces, when: () => route === 'dovidnyk' },
   shelters: { every: DAY, run: freshShelters, when: () => /^(poltava|ukryttia)/.test(route) },
   sensor: { every: 5 * MIN, hidden: 5 * MIN, run: () => X.loadSensor(S.watch), done: onSensor, when: () => S.watch }
 };
@@ -146,13 +167,12 @@ async function run(key) {
   const d = D[key], j = JOBS[key];
   if (d.busy) return;
   d.busy = true;
-  try { d.data = await j.run(); d.at = Date.now(); d.error = null; j.done?.(d.data); }
+  try { d.data = await j.run(part => { if (!d.at) { d.data = part; paint(); } }); d.at = Date.now(); d.error = null; j.done?.(d.data); }
   catch (e) { d.error = e.message || 'помилка'; }
   d.tried = Date.now(); d.busy = false;
   paint();
 }
 function schedule() {
-  if (!S.onboarded) return;
   for (const [key, j] of Object.entries(JOBS)) {
     const every = document.hidden ? j.hidden : j.every;
     if (!every || (j.when && !j.when())) continue;
@@ -165,14 +185,14 @@ const alertNow = () => (D.alerts.at && Date.now() - D.alerts.at < 3 * MIN ? D.al
 const emergency = () => X.emergencyNow(S.grid);
 
 /* ───────── Сповіщення (поки сайт відкрито, хоч і у фоновій вкладці) ───────── */
-const notifyQueues = () => [...new Set([S.queue, ...S.places.filter(p => p.notify).map(p => p.queue)])];
+const notifyQueues = () => (!S.onboarded ? [] : [...new Set([S.queue, ...S.places.filter(p => p.notify).map(p => p.queue)])]);
 const canNotify = () => 'Notification' in window && Notification.permission === 'granted';
 function isQuiet(h = kyiv().h) {
   if (!S.quiet || S.quietFrom === S.quietTo) return false;
   return S.quietFrom < S.quietTo ? h >= S.quietFrom && h < S.quietTo : h >= S.quietFrom || h < S.quietTo;
 }
 async function notify(title, body, tag, loud = false) {
-  toast(`${title}. ${body.split('\n')[0]}`);
+  if (tag !== 'alert' || !alertNow()?.active) toast(`${title}${/[!?.]$/.test(title) ? "" : "."} ${body.split('\n')[0]}`);
   if (!S.notify || !canNotify()) return;
   const opts = { body, tag, icon: 'img/icon.svg', lang: 'uk', renotify: true, requireInteraction: loud };
   try {
@@ -213,7 +233,7 @@ function checkReminders(t) {
 function onAlerts(a) {
   const was = S.lastAlert, dot = a.level === 'yellow' ? '🟡' : '🔴';
   if (S.nAlerts) {
-    if (a.active && !was?.active) notify(`${dot} ${a.kind}!`, `${a.place}. Негайно прямуйте до найближчого укриття!`, 'alert', true);
+    if (a.active && !was?.active) notify(`${dot} ${a.kind}!`, `${a.threat ? a.threat + ' · ' : ''}${a.place}. Негайно прямуйте до найближчого укриття!`, 'alert', true);
     else if (a.active && was.level !== a.level) notify(`${dot} Рівень небезпеки ${a.level === 'red' ? 'підвищено до червоного' : 'знижено до жовтого'}`, `${a.place}. ${a.kind} триває.`, 'alert', true);
     else if (!a.active && was?.active) notify('🟢 Відбій тривоги', `${was.place}. Будьте обережні!`, 'alert');
   }
@@ -266,8 +286,19 @@ const head = (icon, text, extra = '') => `<div class="head">${ic(icon)}<h2>${tex
 const go = (to, html, cls = '') => `<a class="${cls}" href="#/${to}">${html}</a>`;
 const fail = (key, text, url) => (D[key].error ? `<p class="muted">${text} <a href="${url}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : '<div class="skel"></div>');
 
+/** Перший візит: чергу обирають просто на сторінці, решта порталу доступна одразу. */
+const pickCard = () => card(`${head('bulb', 'Коли у вас буде світло?')}<p class="big">Оберіть свою чергу</p>${queueGrid(null)}<button class="btn soft" data-act="address">${ic('search')}Не знаю чергу — знайти за адресою</button>`, 'hero raised');
+/** На головній світло — один із блоків: коротко й без вимоги обирати чергу. */
+function lightCard() {
+  const a = S.onboarded ? analyze(S.queue) : null, t = kyiv();
+  if (!S.onboarded) return card(`${head('bulb', 'Графік світла', `<button class="icon" data-act="hide" data-v="home:hero" aria-label="Сховати блок «Світло»">${ic('x')}</button>`)}<p class="muted">Якщо потрібно, оберіть свою чергу — тут з'явиться відлік до вимкнення.</p><a class="btn soft" href="#/svitlo">Обрати чергу</a>`, 'light');
+  if (!a) return card(`${head('bulb', esc(qName(S.queue)))}${D.schedule.error || S.fetchedAt ? `<p class="muted">${D.schedule.error ? 'Сайт обленерго не відповідає.' : 'Графіка на сьогодні немає.'}</p>` : '<div class="skel"></div>'}<a class="btn soft" href="#/svitlo">Відкрити графік</a>`);
+  return card(`${head('bulb', esc(qName(S.queue)), go('svitlo', `Графік${ic('right')}`, 'morelink'))}<div><p class="state ${a.off ? 't-danger' : 't-ok'}">${a.off ? 'Світла немає' : 'Світло є'}</p><p>${changeText(a)}</p></div>${a.change ? `<p class="left">${a.off ? 'До увімкнення' : 'До вимкнення'} <strong id="count" role="timer"></strong></p>` : ''}${bar(a.today, t.sec - t.s)}`, 'light');
+}
 function hero() {
+  if (!S.onboarded) return pickCard();
   const a = analyze(S.queue), t = kyiv();
+  if (!a && !D.schedule.error && !S.fetchedAt) return card(`<div class="dial"><svg viewBox="-128 -128 256 256" aria-hidden="true"><circle class="track wait" r="100"/></svg></div><div class="info"><div><p class="state">${esc(qName(S.queue))}</p><p class="muted" role="status">Завантажую графік з обленерго…</p></div><div class="skel"></div></div>`, 'hero raised power');
   if (!a) {
     const msg = D.schedule.error ? 'Сайт обленерго не відповідає. Перевірте інтернет — спробуємо ще раз за пів хвилини.'
       : S.fetchedAt && S.noToday ? 'Обленерго не опублікувало графік на сьогодні. Можливо, відключень за графіком немає — звіряйтеся з офіційними повідомленнями.' : 'Завантажую графік…';
@@ -276,13 +307,14 @@ function hero() {
   }
   const [tt, tx] = tip(a), stale = Date.now() - S.fetchedAt > 30 * MIN;
   const warn = S.noToday ? 'Обленерго прибрало графік на сьогодні зі свого сайту — він може вже не діяти.' : stale ? `Дані від ${kyiv(S.fetchedAt).hhmm} — можуть бути неактуальні. Натисніть, щоб оновити.` : '';
-  return card(`<div class="line"><span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Світла немає' : 'Світло є'}</span><small>${D.schedule.busy ? 'Оновлюю…' : `Оновлено ${ago(S.fetchedAt)}`}</small></div>
+  const tom = slotsOf(addDays(t.iso, 1), S.queue), outs = (s, now) => runs(s).filter(r => r.off).map(r => `<li class="${r.to <= now ? 'past' : r.from <= now ? 'cur' : ''}">${slotTime(r.from)}–${slotTime(r.to)}</li>`).join('') || '<li class="none">без вимкнень</li>';
+  const offSum = s => (count(s, '1') ? `без світла ${hours(count(s, '1'))}` : 'світло весь день');
+  return card(`<div class="dial">${dial(a.today, t.sec / 60 | 0)}<div><strong id="count" role="timer"></strong><span>${a.change ? (a.off ? 'до увімкнення' : 'до вимкнення') : 'до кінця графіка'}</span></div></div><div class="info">
+    <div><p class="state ${a.off ? 't-danger' : 't-ok'}">${a.off ? 'Світла немає' : 'Світло є'}</p><p>${changeText(a)}${a.change && !a.nextOpen ? ` на ${dur(a.nextLen)}` : ''}</p></div>
     ${warn ? `<button class="note warn" data-act="refresh">${ic('warn')}<span>${warn}</span></button>` : ''}
-    <div class="count"><div><strong id="count" role="timer"></strong><p>${changeText(a)}</p></div><aside><b>${ic('bulb')}${esc(tt)}</b><p>${esc(tx)}</p></aside></div>
-    ${bar(a.today, t.sec - t.s)}
-    <div class="row chips"><span class="stat on">${hours(count(a.today, '0'))} світла</span><span class="stat off">${hours(count(a.today, '1'))} без світла</span></div>
-    ${go('svitlo', `${ic('cal')}<span>Графік, місця й порівняння</span>${ic('right')}`, 'wide')}
-    ${sensorRow()}${reportRow(a)}`, `hero raised ${a.off ? 'is-off' : 'is-on'}`);
+    <div class="outs"><h3>Сьогодні ${offSum(a.today)}</h3><ul>${outs(a.today, t.slot)}</ul></div>${tom ? `<div class="outs"><h3>Завтра ${offSum(tom)}</h3><ul>${outs(tom, -1)}</ul></div>` : ''}
+    <p class="tip">${ic('bulb')}<span><b>${esc(tt)}.</b> ${esc(tx)}</span></p>
+    ${sensorRow()}${reportRow(a)}<div class="line"><button class="btn soft" data-act="queues">Змінити чергу</button><small>${D.schedule.busy ? 'Оновлюю…' : `Оновлено ${ago(S.fetchedAt)}`}</small></div></div>`, 'hero raised power');
 }
 function sensorRow() {
   if (!S.watch) return '';
@@ -304,32 +336,30 @@ function reportRow() {
 function alertTile() {
   const a = alertNow();
   if (!a) return ['—', D.alerts.error ? 'не вдалося перевірити' : 'перевіряю…', 't-warn'];
-  return a.active ? ['Є', `${a.place}${a.since ? ' · з ' + a.since : ''}`, a.level === 'yellow' ? 't-warn' : 't-danger'] : ['Немає', 'у Полтаві спокійно', 't-ok'];
+  return a.active ? [esc(a.threat || a.kind), `${a.place}${a.since ? ' · з ' + a.since : ''}`, a.level === 'yellow' ? 't-warn' : 't-danger'] : ['Немає', 'у Полтаві спокійно', 't-ok'];
 }
 const online = () => Object.values(D.transport.data || {}).reduce((a, b) => a + b, 0);
 function nowCard() {
   const w = D.weather.data, [av, as, ac] = alertTile(), tr = D.transport;
-  const tile = (l, v, s, c = '', to = '') => (to ? go(to, `<span>${l}${ic('right')}</span><b class="${c}">${v}</b><small>${esc(s)}</small>`, 'tile') : `<div class="tile"><span>${l}</span><b class="${c}">${v}</b><small>${esc(s)}</small></div>`);
+  const row = (i, l, v, s, c = '', to = '') => { const h = `${ic(i, 'acc')}<span>${l}<small>${esc(s)}</small></span><strong class="${c}">${v}</strong>`; return to ? go(to, h + ic('right'), 'item') : `<div class="item">${h}</div>`; };
+  const h = kyiv().h, sky = !w ? 'cloud' : (Object.entries({ Ясно: h < 7 || h > 18 ? 'moon' : 'sun', Туман: 'fog', Мряка: 'rain', Дощ: 'rain', Злива: 'rain', Сніг: 'snow', Снігопад: 'snow', Гроза: 'storm' }).find(x => x[0] === w.text)?.[1] || 'cloud');
   const none = D.weather.error ? 'немає даних' : 'завантажую…';
-  return card(head('pin', 'Полтава зараз') + `<div class="tiles">${tile('Погода', w ? `${w.temp}°` : '—', w ? `${w.text} · відч. ${w.feels}°` : none)}
-    ${tile('Повітря', w?.air || '—', w?.aqi != null ? `індекс ${w.aqi}` : none, w?.airTone ? 't-' + w.airTone : '')}${tile('Тривога', av, as, ac, 'ukryttia')}
-    ${tile('Транспорт', tr.data ? online() : '—', tr.data ? 'на лінії · мапа' : tr.error ? 'немає зв\'язку' : 'завантажую…', '', 'transport')}</div>`);
+  const hello = h < 5 ? 'Доброї ночі' : h < 11 ? 'Доброго ранку' : h < 18 ? 'Добрий день' : 'Добрий вечір', date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' });
+  return card(`<div><p class="muted">${date}</p><h2 class="hello">${hello}, Полтаво</h2><div class="wx">${ic(sky)}<b>${w ? `${w.temp}°` : '—'}</b><p>${w ? `${w.text}<br><small>відчувається як ${w.feels}°</small>` : none}</p></div></div>
+    <div>${row('warn', 'Тривога', av, as, ac, 'ukryttia')}${row('wind', 'Повітря', w?.air || '—', w?.aqi != null ? `індекс ${w.aqi}` : none, w?.airTone ? 't-' + w.airTone : '')}
+    ${row('bus', 'Транспорт', tr.data ? online() : '—', tr.data ? 'машин на лінії' : tr.error ? 'немає зв\'язку' : 'завантажую…', '', 'transport')}</div>`, 'today');
 }
 const num = n => n.toFixed(2).replace('.', ',');
-const currency = () => { const c = D.currency.data; return c || D.currency.error ? card(`<div class="line one">${ic('chart', 'acc')}<b>${c ? `USD ${num(c.usd)} · EUR ${num(c.eur)} · НБУ ${esc(c.date)}` : 'Курс НБУ зараз недоступний'}</b></div>`) : ''; };
-const news = () => card(head('news', 'Новини Полтави') + (D.news.data?.length ? `<div class="news">${D.news.data.slice(0, 6).map(n =>
-  `<a href="${esc(n.url)}" target="_blank" rel="noopener">${n.image ? `<img src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span><b>${esc(n.title)}</b><small>Суспільне Полтава · ${ago(n.at)}</small></span></a>`).join('')}</div>`
-  : D.news.data ? '<p class="muted">Свіжих новин немає.</p>' : fail('news', 'Новини не завантажилися.', 'https://suspilne.media/poltava/')));
-
+const currency = () => { const c = D.currency.data; return card(head('chart', 'Курс НБУ', c ? `<small>${esc(c.date)}</small>` : '') + (c ? `<div class="money"><p><small>Долар</small><b>${num(c.usd)}</b></p><p><small>Євро</small><b>${num(c.eur)}</b></p></div>` : D.currency.error ? '<p class="muted">Курс зараз недоступний.</p>' : '<div class="skel"></div>')); };
 const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Ненав'язливо: одна картка внизу головної; закрили — не показуємо 60 днів. На iPhone застосунку немає. */
 const promo = () => (ios || Date.now() - S.promoHiddenAt < 60 * DAY ? '' : card(`<img src="img/icon.svg" alt="" width="44" height="44"><div><b>«Ритм» для Android</b><p>Нагадає про світло й тривогу, навіть коли браузер закрито. Віджети, без реклами, безкоштовно.</p>
-  <a href="${RELEASES}" target="_blank" rel="noopener">Завантажити</a> <a href="zastosunok.html">Докладніше</a></div><button class="icon" data-act="hidePromo" aria-label="Сховати">${ic('x')}</button>`, 'promo'));
+  <a href="#/zastosunok">Завантажити й дізнатися більше</a></div><button class="icon" data-act="hidePromo" aria-label="Сховати">${ic('x')}</button>`, 'promo'));
 
 function alertCard() {
   const a = alertNow(), list = D.shelters.data?.list || [];
   const n = list.filter(s => !s.p).length;
-  return card(head('warn', 'Тривога й укриття') + (a ? a.active ? `<p class="big ${a.level === 'yellow' ? 't-warn' : 't-danger'}">${esc(a.kind)}</p><p>${esc(a.place)}${a.since ? ` · з ${a.since}` : ''} · ${a.level === 'yellow' ? 'жовтий' : 'червоний'} рівень. Пройдіть у найближче укриття.</p>`
+  return card(head('warn', 'Тривога й укриття') + (a ? a.active ? `<p class="big ${a.level === 'yellow' ? 't-warn' : 't-danger'}">${esc(a.threat || a.kind)}</p><p>${a.threat ? `${esc(a.kind)} · ` : ''}${esc(a.place)}${a.since ? ` · з ${a.since}` : ''} · ${a.level === 'yellow' ? 'жовтий' : 'червоний'} рівень. Пройдіть у найближче укриття.</p>`
     : '<p class="big t-ok">Тривог зараз немає</p>' : `<p class="big t-warn">${D.alerts.error ? 'Не вдалося перевірити' : 'Перевіряю…'}</p>${D.alerts.error ? '<p class="muted">Стежте за сиренами та <a href="https://alerts.in.ua" target="_blank" rel="noopener">alerts.in.ua</a>.</p>' : ''}`)
     + `<hr><p class="sub">${ic('home')} ${n ? `Укриттів: ${n} · пунктів незламності: ${list.length - n}` : 'Реєстр укриттів ДСНС'}</p>${go('ukryttia', 'Укриття на мапі', 'btn soft')}`);
 }
@@ -350,11 +380,17 @@ function transportCard() {
 }
 function cinemaCard() {
   const films = D.cinema.data?.[kyiv().iso], next = films && Object.entries(films).flatMap(([t, s]) => s.map(x => [x.time, t])).filter(x => x[0] >= kyiv().hhmm).sort()[0];
+  if (films && next) {
+    const now = kyiv().hhmm, soon = Object.entries(films).map(([t, s]) => [t, s.filter(x => x.time >= now).map(x => x.time).sort()]).filter(x => x[1].length).sort((a, b) => (a[1][0] < b[1][0] ? -1 : 1));
+    return card(`${head('film', 'Кіно сьогодні', go('kino', `Усі сеанси${ic('right')}`, 'morelink'))}<div>${soon.slice(0, 3).map(([t, s]) => `<div class="item"><span>${esc(t)}</span><strong>${s.slice(0, 2).join(', ')}</strong></div>`).join('')}</div><small>Multiplex, ТРЦ «Екватор»</small>`);
+  }
   return link('kino', 'film', 'Кіно · Multiplex Екватор', films ? `Сьогодні фільмів: ${Object.keys(films).length}` : D.cinema.error ? 'Розклад не завантажився' : D.cinema.data ? 'Сьогодні сеансів немає' : 'Завантажую…', next ? `Найближчий: ${next[0]} · ${esc(next[1])}` : 'Розклад сеансів');
 }
 const gamesCard = () => link('ihry', 'play', 'Ігри', 'Скоротати час без світла', 'Працюють без інтернету');
-const CARDS = { hero, now: nowCard, currency, news, alert: alertCard, grid: gridCard, transport: transportCard, cinema: cinemaCard, games: gamesCard };
-const NAMES = { hero: 'Світло', now: 'Полтава зараз', currency: 'Курс валют', news: 'Новини', alert: 'Тривога й укриття', grid: 'Укренерго', transport: 'Транспорт', cinema: 'Кіно', games: 'Ігри' };
+const P = createPortal({ S, D, esc, ic, card, head, go, fail, ago, hours, count, qName, ios, paint: () => paint() });
+const C = createPrices({ S, esc, ic, card, head, go, paint: () => paint(), save });
+const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: nowCard, currency, alert: alertCard, grid: gridCard, transport: transportCard, cinema: cinemaCard, games: gamesCard };
+const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Полтава зараз', currency: 'Курс валют', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', alert: 'Тривога й укриття', grid: 'Укренерго', transport: 'Транспорт', cinema: 'Кіно', games: 'Ігри' };
 
 /* ───────── Екрани ───────── */
 const wide = matchMedia('(min-width: 900px)');
@@ -363,19 +399,23 @@ function columns(list) {
   if (!wide.matches) return `<div class="col">${list.join('')}</div>`;
   return `<div class="cols"><div class="col">${list.filter((_, i) => i % 2 === 0).join('')}</div><div class="col">${list.filter((_, i) => i % 2).join('')}</div></div>`;
 }
+const orderOf = area => [...S.order[area].filter(k => CARDS[k]), ...DEFAULTS.order[area].filter(k => !S.order[area].includes(k))];
+const visible = area => orderOf(area).filter(k => !S.hidden.includes(`${area}:${k}`));
 function board(area, extra = []) {
-  if (!editing) return columns([...S.order[area].map(k => CARDS[k]()), ...extra]);
-  return card(`${head('edit', 'Порядок плиток')}${S.order[area].map((k, i, l) => `<div class="item"><span>${NAMES[k]}</span>
+  if (!editing && area === 'home') return `<div class="bento">${[...visible(area).map(k => [k, CARDS[k]()]), ['promo', extra.join('')]].filter(x => x[1]).map(([k, h]) => `<div class="b-${k}">${h}</div>`).join('')}</div>`;
+  if (!editing) return columns([...visible(area).map(k => CARDS[k]()), ...extra]);
+  return card(`${head('edit', 'Порядок плиток')}${orderOf(area).map((k, i, l) => `<div class="item${S.hidden.includes(`${area}:${k}`) ? ' dim' : ''}"><span>${NAMES[k]}</span><button class="icon ${S.hidden.includes(`${area}:${k}`) ? '' : 'acc'}" data-act="hide" data-v="${area}:${k}" aria-pressed="${!S.hidden.includes(`${area}:${k}`)}" aria-label="Показувати «${NAMES[k]}»">${ic('eye')}</button>
     <button class="icon" data-act="move" data-v="${area}:${i}:-1" ${i ? '' : 'disabled'} aria-label="${NAMES[k]}: вище">${ic('up')}</button><button class="icon" data-act="move" data-v="${area}:${i}:1" ${i < l.length - 1 ? '' : 'disabled'} aria-label="${NAMES[k]}: нижче">${ic('down')}</button></div>`).join('')}
     <button class="btn soft" data-act="edit">Готово</button>`, 'narrow');
 }
-const viewHome = () => (emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]);
+const viewHome = () => (S.onboarded && emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]) + (editing ? '' : `<p class="end"><button class="chip" data-act="edit">${ic('edit')}Налаштувати блоки</button></p>`);
 const viewCity = () => board('city');
 
 function viewLight() {
+  if (!S.onboarded) return `<div class="narrow col">${pickCard()}</div>`;
   const t = kyiv(), next = addDays(t.iso, 1), iso = day === 'today' ? t.iso : next, isToday = iso === t.iso, s = slotsOf(iso, S.queue);
   const tabs = `<div class="seg" role="group" aria-label="День">${[['today', 'Сьогодні', t.iso], ['next', 'Завтра', next]].map(([k, n, d]) => `<button data-act="day" data-v="${k}" aria-pressed="${day === k}">${n} · ${dm(d)}</button>`).join('')}</div>`;
-  if (!s) return tabs + card(`<div class="empty">${ic('cal', 'big')}<div><b>${isToday ? 'Графіка на сьогодні немає' : 'Графіка на завтра ще немає'}</b><p>${isToday ? 'Обленерго його не опублікувало.' : 'Обленерго зазвичай публікує його ввечері.'}</p></div></div><button class="btn soft" data-act="refresh">Оновити</button>`) + columns([places(t)]);
+  if (!s) return hero() + tabs + card(`<div class="empty">${ic('cal', 'big')}<div><b>${isToday ? 'Графіка на сьогодні немає' : 'Графіка на завтра ще немає'}</b><p>${isToday ? 'Обленерго його не опублікувало.' : 'Обленерго зазвичай публікує його ввечері.'}</p></div></div><button class="btn soft" data-act="refresh">Оновити</button>`) + columns([places(t)]);
   const list = runs(s), on = count(s, '0'), longest = Math.max(0, ...list.filter(r => !r.off).map(r => r.to - r.from));
   const past = isToday ? list.filter(r => r.to <= t.slot) : [], rest = list.filter(r => !past.includes(r));
   const rowOf = (r, i) => { const cur = isToday && r.from <= t.slot && r.to > t.slot; return `<li class="${r.off ? 'off' : 'on'}${cur ? ' cur' : ''}"><i></i><div><b>${slotTime(r.from)}–${slotTime(r.to)}</b><span>${r.off ? 'Світла немає' : 'Світло є'}</span></div><div><small>${dur((r.to - r.from) * 30)}</small>${cur ? '<em>Зараз</em>' : isToday && i === 1 ? '<em class="next">Далі</em>' : ''}</div></li>`; };
@@ -384,7 +424,7 @@ function viewLight() {
     <div class="legend"><span class="on">Світло є · ${hours(on)}</span><span class="off">Світла немає · ${hours(SLOTS - on)}</span></div>
     <div class="row chips"><span class="tagc on">${Math.round(on / SLOTS * 100)}% зі світлом</span><span class="tagc">Макс. вікно світла: ${dur(longest * 30)}</span></div>`);
   const ints = card(`${head('clock', 'Усі інтервали')}${past.length ? `<button class="more" data-act="past" aria-expanded="${pastOpen}">${pastOpen ? 'Сховати минулі' : `Ще минулих: ${past.length}`}${ic(pastOpen ? 'up' : 'down')}</button>` : ''}<ul class="ints">${pastOpen ? past.map(r => rowOf(r, -1)).join('') : ''}${rest.map(rowOf).join('')}</ul>`);
-  return tabs + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy()]);
+  return hero() + tabs + go('svitlo/statystyka', `${ic('chart')}<span>Статистика: скільки годин без світла</span>${ic('right')}`, 'wide narrow') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy()]);
 }
 function places(t) {
   return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')
@@ -430,16 +470,16 @@ const isOn = key => (key === 'notify' ? S.notify && canNotify() : !!S[key]);
 const sw = (key, title, text = '', disabled = false) => `<button class="item sw" role="switch" aria-checked="${isOn(key)}" data-act="toggle" data-v="${key}" ${disabled ? 'disabled' : ''}><span>${title}${text ? `<small>${text}</small>` : ''}</span><i></i></button>`;
 const chips = (key, list) => `<div class="row chips">${list.map(([v, n]) => `<button class="chip" data-act="set" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(S[key]) === String(v)}">${n}</button>`).join('')}</div>`;
 const entry = (to, icon, title, text) => go(to, `${ic(icon, 'acc')}<span>${title}<small>${text}</small></span>${ic('right')}`, 'item');
-const viewSettings = () => card(entry('nal/cherha', 'pin', 'Черга та місця', `${esc(qName(S.queue))} · місць: ${S.places.length}`) + entry('nal/spov', 'bell', 'Сповіщення', S.notify && canNotify() ? 'Увімкнено, поки сайт відкрито' : 'Вимкнено')
+const viewSettings = () => card(entry('nal/cherha', 'pin', 'Черга та місця', `${S.onboarded ? esc(qName(S.queue)) : 'Не обрано'} · місць: ${S.places.length}`) + entry('nal/spov', 'bell', 'Сповіщення', S.notify && canNotify() ? 'Увімкнено, поки сайт відкрито' : 'Вимкнено')
   + entry('nal/datchyk', 'plug', 'Датчик світла вдома', S.watch ? 'Підключено' : S.sensorOn ? 'Цей пристрій — датчик' : 'Чи є світло насправді') + entry('nal/vyhliad', 'palette', 'Вигляд', 'Тема, колір, скло')
   + entry('nal/dani', 'refresh', 'Оновлення та дані', S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося') + entry('nal/pro', 'info', 'Про «Ритм»', 'Джерела, приватність, застосунок для Android'), 'narrow');
 const hoursList = v => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
 const SUB = {
-  cherha: ['Черга та місця', () => card(`${head('bulb', 'Основна черга')}<p class="big">${esc(qName(S.queue))}</p><p class="muted">Її графік — на головному екрані та в нагадуваннях.</p><div class="row"><button class="btn soft" data-act="queues">Змінити</button><button class="btn ghost" data-act="address">Знайти за адресою</button></div>`)
+  cherha: ['Черга та місця', () => (!S.onboarded ? pickCard() : card(`${head('bulb', 'Основна черга')}<p class="big">${esc(qName(S.queue))}</p><p class="muted">Її графік — у розділі «Світло», на головній та в нагадуваннях.</p><div class="row"><button class="btn soft" data-act="queues">Змінити</button><button class="btn ghost" data-act="address">Знайти за адресою</button><button class="btn ghost" data-act="forget">Не стежити за світлом</button></div>`))
     + card(`${head('pin', 'Мої місця')}${S.places.map((p, i) => `<div class="item"><span><b>${esc(p.label)}</b><small>Черга ${p.queue}</small></span><button class="icon ${p.notify ? 'acc' : ''}" data-act="placeBell" data-v="${i}" aria-pressed="${!!p.notify}" aria-label="Сповіщення для «${esc(p.label)}»">${ic('bell')}</button><button class="icon" data-act="placeDel" data-v="${i}" aria-label="Видалити «${esc(p.label)}»">${ic('trash')}</button></div>`).join('') || '<p class="muted">Місць поки немає.</p>'}
     <p class="muted small">Дзвіночок — сповіщення й для цього місця.</p><button class="btn soft" data-act="addPlace">${ic('plus')}Додати місце</button>`)],
   spov: ['Сповіщення', () => { const off = !S.notify || !canNotify(); return card(sw('notify', 'Сповіщення на цьому пристрої', !('Notification' in window) ? (ios ? 'На iPhone спершу додайте сайт на початковий екран' : 'Цей браузер їх не підтримує') : Notification.permission === 'denied' ? 'Заборонено в налаштуваннях браузера — дозвольте там' : 'Працюють, поки сайт відкрито, зокрема у фоновій вкладці')
-    + (ios ? '' : `<p class="muted small">Щоб нагадування приходили й тоді, коли браузер закрито, є <a href="zastosunok.html">застосунок для Android</a>.</p>`))
+    + (ios ? '' : `<p class="muted small">Щоб нагадування приходили й тоді, коли браузер закрито, є <a href="#/zastosunok">застосунок для Android</a>.</p>`))
     + card(`${head('bulb', 'Світло')}${sw('nLight', 'Нагадувати про перемикання', 'Перед вимкненням і увімкненням світла', off)}<p class="muted">За скільки хвилин</p>${chips('lead', [5, 10, 15, 30, 60].map(n => [n, n]))}${sw('nChanges', 'Зміни графіка', 'Коли графік змінюється або виходить на завтра', off)}${sw('nEmergency', 'Аварійні вимкнення', 'Навіть у тихі години', off)}${sw('nMorning', 'Зведення на сьогодні', 'Зранку: скільки вимкнень сьогодні', off)}${sw('nTomorrow', 'Зведення на завтра', 'Увечері: скільки вимкнень і коли', off)}`)
     + card(`${head('warn', 'Тривоги й новини')}${sw('nAlerts', 'Повітряні тривоги', 'Не єдине джерело: зважайте на сирени', off)}${sw('nNews', 'Новини Полтави', '', off)}`)
     + card(`${sw('quiet', 'Тихі години', 'Сповіщення про світло й новини не надходять, а зміни графіка чекають ранку')}${S.quiet ? `<div class="row"><label class="select">Тиша з<select data-act="num" data-k="quietFrom">${hoursList(S.quietFrom)}</select></label><label class="select">до<select data-act="num" data-k="quietTo">${hoursList(S.quietTo)}</select></label></div>${S.quietFrom === S.quietTo ? '<p class="t-warn small">Початок і кінець збігаються — тиша не діє.</p>' : ''}` : ''}<button class="btn ghost" data-act="testNotify" ${off ? 'disabled' : ''}>Надіслати тестове сповіщення</button>`); }],
@@ -447,62 +487,113 @@ const SUB = {
     ${S.watch ? `${sensorRow()}<button class="btn ghost" data-act="unwatch">Відключити датчик</button>` : `<form data-act="watch"><label class="field">Код датчика<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ritm-…" required></label><button class="btn soft">Підключити</button></form>`}`)
     + card(`${head('phone', 'Цей пристрій — датчик')}${navigator.getBattery ? `${sw('sensorOn', 'Режим датчика', 'Пристрій лежить на зарядці, а сторінка лишається відкритою')}${S.sensorOn ? `<p class="muted">Зараз: ${sensor?.b.charging ? 'заряджається — світло є' : 'не заряджається — світла немає'}. Код для інших пристроїв:</p><p class="code">${S.sensorTopic}</p><button class="btn soft" data-act="copyCode">Скопіювати код</button>` : ''}
     <p class="muted small">Стан світла й заряд надсилаються на відкритий сервіс ntfy.sh. Їх бачить кожен, хто знає код, — діліться ним лише зі своїми.</p>` : '<p class="muted">Цей браузер не повідомляє про зарядку. Скористайтеся Chrome на Android або застосунком «Ритм».</p>'}`)],
-  vyhliad: ['Вигляд', () => card(`${head('palette', 'Тема')}${chips('theme', [['system', 'Системна'], ['light', 'Світла'], ['dark', 'Темна']])}<p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
+  vyhliad: ['Вигляд', () => card(`${head('palette', 'Тема')}<div class="themes">${[['light', 'Світла'], ['dark', 'Темна'], ['system', 'Як у системі']].map(([v, n]) => `<button data-act="set" data-k="theme" data-v="${v}" aria-pressed="${S.theme === v}">${themeArt(v)}<span>${n}</span></button>`).join('')}</div><p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
     ${sw('amoled', 'Чорний фон у темній темі', 'Економить заряд на OLED-екранах')}${sw('glass', 'Ефект скла', 'Вимкніть на слабкому пристрої')}${sw('reportsOn', 'Звірка з реальністю', 'Відмітки «світло є / немає» на головній: наскільки точний графік')}`)],
   dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Джерело — сайт АТ «Полтаваобленерго». Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
     + card(`${head('trash', 'Дані на пристрої')}<p class="muted">Черга, місця, налаштування й відмітки зберігаються лише в цьому браузері.</p><button class="btn ghost" data-act="reset">Стерти дані «Ритму»</button>`)],
   pro: ['Про «Ритм»', () => card(`<div class="about"><img src="img/icon.svg" alt="" width="56" height="56"><div><h2 class="title">Ритм</h2><p class="muted">Графіки відключень світла в Полтаві та все про місто</p></div></div><p class="muted">Неофіційний некомерційний проєкт, не пов'язаний із Полтаваобленерго, Укренерго чи органами влади. Дані можуть бути неточними або запізнюватися: для важливих рішень звіряйтеся з офіційними джерелами, а під час тривоги — з офіційними сигналами.</p>`)
-    + (ios ? '' : card(`${head('phone', 'Застосунок для Android')}<p class="muted">Додатково: сповіщення при закритому застосунку, віджети, плитка у шторці, дублювання в Telegram.</p><div class="row"><a class="btn soft" href="${RELEASES}" target="_blank" rel="noopener">Завантажити</a><a class="btn ghost" href="zastosunok.html">Докладніше</a></div>`))
-    + card(`${head('info', 'Джерела даних')}<ul class="src">${[['Графіки й черга за адресою', 'Полтаваобленерго', 'https://www.poe.pl.ua/disconnection/power-outages/'], ['Енергосистема', 'Укренерго', 'https://t.me/Ukrenergo'], ['Тривоги', 'alerts.in.ua', 'https://alerts.in.ua'], ['Укриття', 'ДСНС, «Полтава Цифрова»', 'https://online.poltava.ua/map/near'], ['Транспорт', 'gps.poltava.ua', 'https://gps.poltava.ua'], ['Новини', 'Суспільне Полтава', 'https://suspilne.media/poltava/'], ['Курси', 'НБУ', 'https://bank.gov.ua'], ['Погода й повітря', 'Open-Meteo (CC BY 4.0)', 'https://open-meteo.com'], ['Кіно', 'Multiplex', X.CINEMA_URL], ['Мапа', 'OpenStreetMap (ODbL)', 'https://www.openstreetmap.org/copyright']]
+    + (ios ? '' : card(`${head('phone', 'Застосунок для Android')}<p class="muted">Додатково: сповіщення при закритому застосунку, віджети, плитка у шторці, дублювання в Telegram.</p><div class="row"><a class="btn soft" href="${RELEASES}" target="_blank" rel="noopener">Завантажити</a><a class="btn ghost" href="#/zastosunok">Докладніше</a></div>`))
+    + card(`${head('info', 'Джерела даних')}<ul class="src">${[['Графіки й черга за адресою', 'Полтаваобленерго', 'https://www.poe.pl.ua/disconnection/power-outages/'], ['Енергосистема', 'Укренерго', 'https://t.me/Ukrenergo'], ['Тривоги', 'alerts.in.ua', 'https://alerts.in.ua'], ['Укриття', 'ДСНС, «Полтава Цифрова»', 'https://online.poltava.ua/map/near'], ['Транспорт', 'gps.poltava.ua', 'https://gps.poltava.ua'], ['Новини', 'Суспільне Полтава', 'https://suspilne.media/poltava/'], ['Новини', 'Коло', 'https://kolo.news'], ['Новини', 'Полтавська хвиля', 'https://poltavawave.com.ua'], ['Новини', '0532.ua', 'https://www.0532.ua'], ['Афіша', 'Internet-bilet', 'https://poltava.internet-bilet.ua'], ['Афіша', 'Karabas', 'https://poltava.karabas.com'], ['Афіша', 'Concert.ua', 'https://concert.ua'], ['Заклади міста', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['Курси', 'НБУ', 'https://bank.gov.ua'], ['Погода й повітря', 'Open-Meteo (CC BY 4.0)', 'https://open-meteo.com'], ['Кіно', 'Multiplex', X.CINEMA_URL], ['Ціни', 'Сільпо', 'https://silpo.ua'], ['Ціни', 'АТБ', 'https://www.atbmarket.com'], ['Ціни', 'METRO, Zakaz.ua', 'https://metro.zakaz.ua'], ['Мапа', 'OpenStreetMap (ODbL)', 'https://www.openstreetmap.org/copyright']]
       .map(([a, b, u]) => `<li><span>${a}</span><a href="${u}" target="_blank" rel="noopener">${b}</a></li>`).join('')}</ul><p class="muted small">Без облікових записів і аналітики. <a href="${REPO}/issues/new/choose" target="_blank" rel="noopener">Повідомити про помилку</a> · <a href="${REPO}/blob/main/LICENSE" target="_blank" rel="noopener">Ліцензія</a></p>`)]
 };
 
 /* ───────── Маршрути й малювання ───────── */
+/** Мініатюра теми: шапка, циферблат і рядки тексту. */
+function themeArt(v) {
+  const art = (bg, c, ink) => `<rect width="120" height="80" fill="${bg}"/><rect x="8" y="8" width="26" height="5" rx="2.500" fill="${ink}"/><rect x="8" y="20" width="104" height="52" rx="8" fill="${c}"/><circle cx="34" cy="46" r="15" fill="none" stroke="#22c55e" stroke-width="5"/><path d="M34 31a15 15 0 0 1 13 7.500" fill="none" stroke="#ff6b35" stroke-width="5"/><rect x="60" y="36" width="42" height="6" rx="3" fill="${ink}"/><rect x="60" y="48" width="30" height="5" rx="2.500" fill="${ink}" opacity=".4"/>`;
+  const light = art('#e3ebf3', '#fff', '#0b1b2e'), dark = art(S.amoled ? '#000' : '#0a1322', S.amoled ? '#161c26' : '#1a2b46', '#f4f7fa');
+  return `<svg viewBox="0 0 120 80" aria-hidden="true">${v === 'light' ? light : v === 'dark' ? dark : `${light}<g style="clip-path:polygon(100% 0, 100% 100%, 0 100%)">${dark}</g>`}</svg>`;
+}
 const ACCENTS = [['Неон', '#38bdf8'], ['Бурштин', '#f59e0b'], ['Смарагд', '#34d399'], ['Рожевий', '#f472b6'], ['Помаранчевий', '#fb923c']];
 function screen() {
-  const [a, b] = route.split('/');
-  if (a === 'poltava') return { tab: 1, html: viewCity };
-  if (a === 'nal' && SUB[b]) return { tab: 2, title: SUB[b][0], back: 'nal', html: () => `<div class="narrow col">${SUB[b][1]()}</div>` };
-  if (a === 'nal') return { tab: 2, html: viewSettings };
-  if (a === 'svitlo') return { tab: 0, title: 'Світло', back: '', html: viewLight };
-  if (a === 'kino') return { tab: 1, title: 'Кіно', back: 'poltava', html: viewCinema };
-  if (a === 'transport' && b) { const r = X.ROUTES.find(x => x.id === b); return { tab: 1, title: r ? `${r.kind} ${r.num}` : 'Транспорт на мапі', back: 'transport', mount: el => mountTransport(el, r) }; }
-  if (a === 'transport') return { tab: 1, title: 'Транспорт', back: 'poltava', html: viewTransport };
-  if (a === 'ukryttia') return { tab: 1, title: 'Укриття', back: 'poltava', mount: mountShelters };
-  if (a === 'ihry' && GAMES[b]) return { tab: 1, title: GAMES[b].title, back: 'ihry', mount: el => { el.innerHTML = '<div class="gameroot"></div>'; return startGame(b, el.firstElementChild); } };
-  if (a === 'ihry') return { tab: 1, title: 'Ігри', back: 'poltava', html: () => `<div class="narrow col">${viewGames()}</div>` };
-  return { tab: 0, html: viewHome };
+  const [a, b] = route.split('/'), v = P.views;
+  const game = GAMES[b], r = X.ROUTES.find(x => x.id === b);
+  if (a === 'nal' && SUB[b]) return { nav: 'nal', title: SUB[b][0], back: 'nal', html: () => `<div class="narrow col">${SUB[b][1]()}</div>` };
+  if (a === 'transport' && b) return { nav: 'poltava', title: r ? `${r.kind} ${r.num}` : 'Транспорт на мапі', back: 'transport', mount: el => mountTransport(el, r) };
+  if (a === 'ihry' && game) return { nav: 'poltava', title: game.title, back: 'ihry', mount: el => { el.innerHTML = '<div class="gameroot"></div>'; return startGame(b, el.firstElementChild); } };
+  if (a === 'svitlo' && b === 'statystyka') return { nav: 'svitlo', title: 'Статистика світла', back: 'svitlo', html: S.onboarded ? v.statystyka : viewLight, enter: () => S.onboarded && P.loadHistory() };
+  return {
+    svitlo: { nav: 'svitlo', title: 'Світло', html: viewLight }, novyny: { nav: 'novyny', title: 'Новини Полтави', html: v.novyny },
+    tsiny: { nav: 'tsiny', title: 'Ціни на продукти', html: C.view }, afisha: { nav: 'afisha', title: 'Афіша', html: v.afisha }, kino: { nav: 'afisha', title: 'Кіно', back: 'afisha', html: viewCinema },
+    poltava: { nav: 'poltava', title: 'Місто', edit: true, html: viewCity }, transport: { nav: 'poltava', title: 'Транспорт', back: 'poltava', html: viewTransport },
+    ukryttia: { nav: 'poltava', title: 'Укриття', back: 'poltava', mount: mountShelters }, ihry: { nav: 'poltava', title: 'Ігри', back: 'poltava', html: () => `<div class="narrow col">${viewGames()}</div>` },
+    dovidnyk: { nav: 'dovidnyk', title: 'Довідник', html: v.dovidnyk }, zastosunok: { nav: 'zastosunok', title: 'Застосунок', html: v.zastosunok },
+    dopomoha: { nav: 'dopomoha', title: 'Допомога', html: v.dopomoha }, menu: { nav: 'menu', title: 'Усі розділи', html: v.menu }, nal: { nav: 'nal', title: 'Налаштування', html: viewSettings }
+  }[a] || { nav: '', html: viewHome };
 }
+const IN_TABS = ['', 'novyny', 'tsiny', 'poltava'];
 function paint() {
-  const sc = screen(), a = analyze(S.queue), al = alertNow();
-  const top = sc.title ? `<a class="back" href="#/${sc.back}">${ic('left')}Назад</a><h1>${sc.title}</h1><span></span>`
-    : `<a class="brand" href="#/"><img src="img/icon.svg" alt="" width="34" height="34"><h1>Ритм</h1></a><button class="queue" data-act="queues"><i class="${a ? (a.off ? 'off' : 'on') : ''}"></i>${esc(qName(S.queue))}${ic('down')}</button>${sc.tab < 2 ? `<button class="icon box" data-act="edit" aria-pressed="${editing}" aria-label="Порядок плиток">${ic('edit')}</button>` : '<span></span>'}`;
-  put($('#top'), top);
-  put($('#alarm'), al?.active ? `<a class="alarm ${al.level}" href="#/ukryttia">${ic('warn')}<span><b>${esc(al.kind)}${al.since ? ` · з ${al.since}` : ''}</b>${esc(al.place)}. Пройдіть у найближче укриття.</span>${ic('right')}</a>` : '');
-  document.querySelectorAll('#tabs a').forEach((el, i) => (i === sc.tab ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current')));
-  document.title = sc.title ? `${sc.title} — Ритм` : a ? `${a.off ? 'Світла немає' : 'Світло є'} · Ритм` : 'Ритм — графіки відключень світла в Полтаві';
+  const sc = screen(), a = S.onboarded ? analyze(S.queue) : null, al = alertNow();
+  if (a && sc.nav === 'svitlo') document.documentElement.dataset.power = a.off ? 'off' : 'on'; else delete document.documentElement.dataset.power;
+  $('#queue').hidden = !S.onboarded;
+  put($('#queue'), `<i class="${a ? (a.off ? 'off' : 'on') : ''}"></i><span class="vh">${a ? (a.off ? 'Світла немає' : 'Світло є') : 'Світло'}: </span>${esc(qName(S.queue))}`);
+  put($('#crumb'), sc.title ? `${sc.back != null ? `<a class="back" href="#/${sc.back}">${ic('left')}Назад</a>` : ''}<h1>${sc.title}</h1>${sc.edit ? `<button class="icon box" data-act="edit" aria-pressed="${editing}" aria-label="Порядок плиток">${ic('edit')}</button>` : ''}` : '<h1 class="vh">Ритм — портал Полтави</h1>');
+  put($('#alarm'), al?.active ? `<a class="alarm ${al.level}" href="#/ukryttia">${ic('warn')}<span><b>${esc(al.kind)}${al.threat ? `: ${esc(al.threat.toLowerCase().replace('міг-31к', 'МіГ-31К'))}` : ''}${al.since ? ` · з ${al.since}` : ''}</b>${esc(al.place)}. Пройдіть у найближче укриття.</span>${ic('right')}</a>` : '');
+  for (const el of document.querySelectorAll('#menu a, #tabs a, #gear')) {
+    const to = el.hash.slice(2), on = to === sc.nav || (to === 'menu' && !!el.closest('#tabs') && !IN_TABS.includes(sc.nav));
+    if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  }
+  document.title = sc.title ? `${sc.title} — Ритм` : 'Ритм — портал Полтави: новини, ціни, афіша, світло';
   if (sc.html) put($('#view'), sc.html());
   tick(false);
+}
+/** Приводить наявні вузли до нового вигляду: плавні переходи, прокрутка й відкриті картинки не збиваються. */
+function morph(a, b) {
+  const need = b.childNodes.length;
+  [...b.childNodes].forEach((y, i) => {
+    const x = a.childNodes[i];
+    if (!x) return a.append(y);
+    if (x.nodeName !== y.nodeName || x.id !== y.id || (x.nodeName === 'IMG' && x.getAttribute('src') !== y.getAttribute('src'))) return x.replaceWith(y);
+    if (x.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; return; }
+    for (const { name, value } of y.attributes) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+    for (const { name } of [...x.attributes]) if (!y.hasAttribute(name) && name !== 'data-in' && !(name === 'open' && x.nodeName === 'DETAILS')) x.removeAttribute(name);
+    morph(x, y);
+    if (x.nodeName === 'SELECT') x.selectedIndex = Math.max(0, [...x.options].findIndex(o => o.hasAttribute('selected')));
+    if (x.dataset?.live) x.value = y.getAttribute('value') || '';
+  });
+  while (a.childNodes.length > need) a.lastChild.remove();
 }
 /** Перемальовує лише те, що змінилося, і повертає фокус клавіатури на місце. */
 function put(el, html) {
   if (el.src === html) return;
   const f = el.contains(document.activeElement) ? document.activeElement : null;
-  if (f?.matches('input, select')) { f.addEventListener('blur', () => setTimeout(paint), { once: true }); return; }
+  if (f?.matches('input, select')) { f.addEventListener('blur', () => setTimeout(paint, 300), { once: true }); return; }
   const key = f && (f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.k ? `[data-k="${f.dataset.k}"]` : ''}${f.dataset.v != null ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''}` : f.getAttribute('href') ? `[href="${CSS.escape(f.getAttribute('href'))}"]` : null);
-  el.innerHTML = el.src = html;
-  if (key) $(key, el)?.focus({ preventScroll: true });
+  if (el.firstChild) { const t = document.createElement('template'); t.innerHTML = html; morph(el, t.content); } else el.innerHTML = html;
+  el.src = html;
+  const again = key && $(key, el);
+  if (again && again !== document.activeElement) again.focus({ preventScroll: true });
 }
+/** Зміна вигляду через View Transitions; без підтримки або з вимкненою анімацією — одразу. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let vt = null;
+function transit(kind, change) {
+  if (!document.startViewTransition || calm.matches || document.hidden) { change(); return null; }
+  const r = document.documentElement, t = vt = document.startViewTransition(change);
+  r.dataset.vt = kind;
+  t.ready.catch(() => {});
+  t.finished.catch(() => {}).then(() => { if (vt === t) delete r.dataset.vt; });
+  return t;
+}
+/** Нова тема розходиться колом від натиснутої кнопки. */
+function lookFrom(el) {
+  const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  transit('theme', () => { look(); paint(); })?.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] }, { duration: 450, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+}
+let enterTimer;
 function navigate() {
   route = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   editing = false;
   stopView?.(); stopView = null;
   const view = $('#view'), sc = screen();
   view.src = null; view.innerHTML = '';
-  view.className = sc.mount ? 'mounted' : '';
+  view.className = sc.mount ? 'mounted' : 'enter';
+  clearTimeout(enterTimer); enterTimer = setTimeout(() => view.classList.remove('enter'), 1000);
   scrollTo(0, 0);
   paint();
   if (sc.mount) stopView = sc.mount(view);
+  sc.enter?.();
+  if (!route && !S.hidden.includes("home:prices")) C.wantHome();
   schedule();
 }
 function mountTransport(el, r) {
@@ -555,14 +646,13 @@ const dlg = $('#dialog');
 let dialog = null;
 function openDialog(d) { dialog = d; d.draw(); if (!dlg.open) dlg.showModal(); }
 const closeDialog = () => dlg.close();
-dlg.addEventListener('close', () => { dialog = null; dlg.innerHTML = ''; if (!S.onboarded) onboarding(); else paint(); });
-dlg.addEventListener('cancel', e => { if (!S.onboarded) e.preventDefault(); });
-dlg.addEventListener('click', e => { if (e.target === dlg && S.onboarded) closeDialog(); });
+dlg.addEventListener('close', () => { dialog = null; dlg.innerHTML = ''; paint(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) closeDialog(); });
 const dhead = (t, sub = '', close = true) => `<div class="dhead"><div><h2>${t}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div>${close ? `<button class="icon box" data-act="close" aria-label="Закрити">${ic('x')}</button>` : ''}</div>`;
 const queueGrid = cur => `<div class="queues">${QUEUES.map(q => { const a = analyze(q); return `<button data-act="pick" data-v="${q}" aria-pressed="${q === cur}">${q}${a ? `<small class="${a.off ? 't-danger' : 't-ok'}">${a.off ? 'немає' : 'є світло'}</small>` : ''}</button>`; }).join('')}</div>`;
 const pickQueue = () => openDialog({
   draw() {
-    dlg.innerHTML = dhead('Черга', 'Чия черга зараз на головному екрані') + (S.places.length ? `<h3>Мої місця</h3>${S.places.map(p => `<button class="item" data-act="pick" data-v="${p.queue}"><span><b>${esc(p.label)}</b></span><em>${p.queue}</em></button>`).join('')}` : '') + `<h3>Усі черги</h3>${queueGrid(S.queue)}
+    dlg.innerHTML = dhead('Черга', 'Для якої черги показувати графік') + (S.places.length ? `<h3>Мої місця</h3>${S.places.map(p => `<button class="item" data-act="pick" data-v="${p.queue}"><span><b>${esc(p.label)}</b></span><em>${p.queue}</em></button>`).join('')}` : '') + `<h3>Усі черги</h3>${queueGrid(S.onboarded ? S.queue : null)}
       <div class="row"><button class="btn soft" data-act="address">${ic('search')}Знайти за адресою</button><button class="btn ghost" data-act="addPlace">${ic('plus')}Додати місце</button></div>`;
   },
   pick(q) { setQueue(q); closeDialog(); }
@@ -624,17 +714,7 @@ function address(done) {
   };
   openDialog(d); load(X.streets);
 }
-function onboarding(step = 0) {
-  openDialog({
-    draw() {
-      dlg.innerHTML = step === 0 ? `<div class="about"><img src="img/icon.svg" alt="" width="56" height="56"><div><h2>Вітаємо в «Ритмі»</h2><p class="muted">Коли буде світло, тривоги, укриття й транспорт Полтави</p></div></div><h3>Оберіть свою чергу</h3>${queueGrid(null)}<button class="btn soft" data-act="address">${ic('search')}Не знаю чергу — знайти за адресою</button>`
-        : `${dhead(`Ваша черга — ${S.queue}`, '', false)}<p>Можемо нагадувати про вимкнення й тривоги. Сповіщення працюють, поки сайт відкрито, хоч і у фоновій вкладці.</p><p class="muted small">«Ритм» — неофіційний проєкт. Дані можуть запізнюватися: звіряйтеся з повідомленнями Полтаваобленерго, а під час тривоги — з офіційними сигналами.</p>
-          <div class="row">${'Notification' in window ? '<button class="btn" data-act="start" data-v="1">Увімкнути сповіщення</button><button class="btn ghost" data-act="start" data-v="0">Почати без них</button>' : '<button class="btn" data-act="start" data-v="0">Відкрити графік</button>'}</div>`;
-    },
-    pick(q) { S.queue = q; save(); onboarding(1); }, found(q) { S.queue = q; save(); onboarding(1); }
-  });
-}
-function setQueue(q) { S.queue = q; pastOpen = false; tipSeed++; save(); paint(); }
+function setQueue(q) { const first = !S.onboarded; S.queue = q; S.onboarded = true; if (first) toast(`Черга ${q}. Нагадування можна ввімкнути в налаштуваннях`); pastOpen = false; tipSeed++; save(); paint(); schedule(); if (first && route.endsWith('statystyka')) P.loadHistory(); }
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 5000); }
 async function askNotify() {
@@ -645,12 +725,14 @@ async function copy(text, ok) { try { await navigator.clipboard.writeText(text);
 
 /* ───────── Дії ───────── */
 const ACT = {
+  ...P.act, ...C.act,
+  hide(v) { const off = S.hidden.includes(v); S.hidden = off ? S.hidden.filter(k => k !== v) : [...S.hidden, v]; save(); paint(); if (!off && !editing) toast(`Блок «${NAMES[v.split(":")[1]]}» сховано. Повернути: «Налаштувати блоки» внизу`); },
+  forget() { S.onboarded = false; save(); paint(); toast('Графік світла більше не показуємо. Чергу можна обрати знову'); },
   async refresh() { tipSeed++; await run('schedule'); toast(D.schedule.error ? 'Сайт обленерго не відповідає. Показую збережений графік.' : 'Графік оновлено'); },
-  queues: pickQueue, close: closeDialog, addPlace: () => addPlace(), pick: v => dialog?.pick(v), addr: v => dialog?.addr(v), savePlace: () => dialog?.save(),
+  queues: pickQueue, close: closeDialog, addPlace: () => addPlace(), pick: v => (dialog ? dialog.pick(v) : setQueue(v)), addr: v => dialog?.addr(v), savePlace: () => dialog?.save(),
   address() { const from = dialog; const found = from?.found?.bind(from); address(found || ((q) => { setQueue(q); closeDialog(); toast(`Обрано чергу ${q}`); })); },
-  async start(v) { S.onboarded = true; if (v === '1') S.notify = await askNotify(); save(); closeDialog(); schedule(); },
   edit() { editing = !editing; paint(); scrollTo(0, 0); },
-  move(v) { const [area, i, d] = v.split(':'), l = [...S.order[area]], n = +i + +d; [l[i], l[n]] = [l[n], l[i]]; S.order = { ...S.order, [area]: l }; save(); paint(); },
+  move(v) { const [area, i, d] = v.split(':'), l = orderOf(area), n = +i + +d; [l[i], l[n]] = [l[n], l[i]]; S.order = { ...S.order, [area]: l }; save(); paint(); },
   day(v) { day = v; paint(); }, past() { pastOpen = !pastOpen; paint(); }, grid() { gridOpen = !gridOpen; paint(); }, cinemaDay(v) { cinemaDay = v; paint(); },
   hidePromo() { S.promoHiddenAt = Date.now(); save(); paint(); },
   report(v) {
@@ -670,13 +752,14 @@ const ACT = {
     if (k === 'sensorOn') { S.sensorTopic ||= X.newTopic(); if (S.sensorOn) startSensor(); else sensor?.stop(); }
     save(); look(); paint();
   },
-  set(v, el) { const k = el.dataset.k; S[k] = typeof DEFAULTS[k] === 'number' ? +v : v; save(); look(); paint(); },
+  set(v, el) { const k = el.dataset.k; S[k] = typeof DEFAULTS[k] === 'number' ? +v : v; save(); if (k === 'theme' || k === 'accent') lookFrom(el); else { look(); paint(); } },
+  mode(_, el) { S.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; save(); lookFrom(el); },
   placeBell(i) { S.places[i].notify = !S.places[i].notify; save(); paint(); },
   placeDel(i) { const [p] = S.places.splice(i, 1); save(); paint(); toast(`Місце «${p.label}» видалено`); },
   testNotify: () => notify('Ритм', 'Сповіщення працюють', 'test'),
   unwatch() { S.watch = S.watchLast = null; D.sensor = {}; save(); watchSensor(); paint(); },
   copyCode: () => copy(S.sensorTopic, 'Код скопійовано'),
-  reset() { if (!confirm('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?')) return; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
+  reset() { if (!confirm('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?')) return; wiped = true; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('button[data-act]');
@@ -684,9 +767,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.dataset?.act === 'priceShop') { C.shop(el.value); el.blur(); paint(); return; }
+  if (el.dataset?.act === 'newsSource') { P.source(el.value); el.blur(); paint(); return; }
   if (el.dataset?.act === 'compare') S.compare = el.value; else if (el.dataset?.act === 'num') S[el.dataset.k] = +el.value; else return;
   save(); el.blur(); paint();
 });
+document.addEventListener('input', e => { if (e.target.dataset?.live === 'price') C.live(e.target.value); else if (e.target.dataset?.live) P.live(e.target.dataset.live, e.target.value); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.dataset.act !== 'watch') return;
@@ -703,12 +789,13 @@ function look() {
   r.dataset.theme = light ? 'light' : S.amoled ? 'amoled' : 'dark';
   r.dataset.accent = S.accent;
   r.toggleAttribute('data-noglass', !S.glass);
-  $('meta[name=theme-color]').content = light ? '#eaf4ff' : S.amoled ? '#000000' : '#071122';
+  $('meta[name=theme-color]').content = light ? '#eef3f8' : S.amoled ? '#000000' : '#0a1322';
+  $('#mode').setAttribute('aria-label', light ? 'Увімкнути темну тему' : 'Увімкнути світлу тему');
 }
 let minute = '';
 function tick(full = true) {
   const t = kyiv(), el = $('#count');
-  if (el) { const a = analyze(S.queue, t); if (a) el.textContent = clock(a.secs); }
+  if (el) { const a = analyze(S.queue, t); if (a) el.innerHTML = clock(a.secs).replace(/\d/g, '<i>$&</i>'); }
   if (!full) return;
   checkReminders(t);
   schedule();
@@ -716,12 +803,14 @@ function tick(full = true) {
 }
 darkSys.addEventListener('change', look);
 wide.addEventListener('change', paint);
-addEventListener('hashchange', navigate);
+addEventListener('hashchange', () => transit('nav', navigate));
+addEventListener('scroll', () => document.documentElement.toggleAttribute('data-scrolled', scrollY > 8), { passive: true });
+for (const type of ['load', 'error']) document.addEventListener(type, e => { if (e.target.closest?.('.ph')) e.target.dataset.in = type === 'load' ? 'yes' : 'no'; }, true);
 addEventListener('online', () => { for (const k in D) D[k].tried = 0; schedule(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); } });
 
 look();
 navigate();
 setInterval(tick, 1000);
-if (S.onboarded) { watchSensor(); startSensor(); } else onboarding();
+watchSensor(); startSensor();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

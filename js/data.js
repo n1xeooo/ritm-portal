@@ -99,6 +99,16 @@ const KINDS = [
   ['air raid', 'Повітряна тривога'], ['artillery', 'Загроза артобстрілу'], ['urban', 'Загроза вуличних боїв'],
   ['chemical', 'Хімічна небезпека'], ['radiation', 'Радіаційна небезпека'], ['nuclear', 'Ядерна небезпека']
 ];
+/** Чим саме загрожують: розділ «THREAT ACTIVITY» звіту. Порядок — від найнебезпечнішого. */
+const THREATS = [
+  [/ballistic/, 'Балістика'], [/hypersonic|kinzhal/, 'Гіперзвукові ракети'], [/mig-?31/, 'Зліт МіГ-31К'], [/missile/, 'Ракети'], [/bomb/, 'Керовані бомби'],
+  [/recon/, 'Розвідувальні дрони'], [/drone|uav/, 'Ударні дрони'], [/artillery/, 'Артилерія'], [/aviation|aircraft/, 'Авіація']
+];
+function threatsOver(body) {
+  const section = body.match(/\n## \d+\. THREAT ACTIVITY([\s\S]*?)(?=\n## |$)/)?.[1] || '';
+  const types = [...section.matchAll(/^- \*\*\d{1,2}:\d{2}\s*[—–-]\s*([^*\n]+)\*\* over [^(\n]*\(([^()\n]+)\)/gm)].filter(m => isPoltava(m[2].trim())).map(m => m[1].toLowerCase());
+  return THREATS.filter(([re], i) => types.some(t => THREATS.findIndex(x => x[0].test(t)) === i)).map(x => x[1]);
+}
 const isPoltava = n => n.startsWith('Полтавськ') || n.includes('м. Полтава') || n === 'Полтава';
 const rank = n => (/громада|Полтава|^Полтавська$/.test(n) ? 0 : n.includes('район') || n === 'Полтавський' ? 1 : 2);
 const levelOf = t => (t.match(/(?:\[\s*|Alert level:\s*)(red|yellow)\b/i)?.[1] || 'red').toLowerCase();
@@ -131,12 +141,15 @@ export function parseAlerts(body) {
   });
   if (!hits.length) return { active: false };
   const h = hits.sort((a, b) => rank(a.place) - rank(b.place))[0];
-  const low = h.entry.toLowerCase();
+  const low = h.entry.toLowerCase(), kind = (KINDS.find(k => low.includes(k[0])) || KINDS[0])[1];
+  // Конкретних цілей у звіті може не бути — тоді кажемо, що означає сам рівень; без рівня нічого не вигадуємо.
+  const seen = threatsOver(body), byLevel = h.level === 'yellow' ? 'Загроза дронів' : /\bred\b/.test(low) ? 'Ракети або масована атака' : '';
   return {
+    threat: kind === KINDS[0][1] ? seen.slice(0, 2).join(', ') || byLevel : '',
     active: true, level: h.level,
     place: h.place === 'Полтавський' ? 'Полтавський район' : h.place === 'Полтавська' ? 'Полтавська громада' : h.place,
     since: h.entry.match(/since\s+(?:[A-Za-z]{3}\s+\d{1,2},\s*)?(\d{1,2}:\d{2})/)?.[1] || null,
-    kind: (KINDS.find(k => low.includes(k[0])) || KINDS[0])[1]
+    kind
   };
 }
 export async function loadAlerts() {
@@ -223,7 +236,83 @@ export function parseNews(html) {
   }).filter(n => n.url?.startsWith('https://suspilne.media/poltava/') && n.title && n.at && Date.now() - n.at < 72 * HOUR && !seen.has(n.url) && seen.add(n.url))
     .sort((a, b) => b.at - a.at).slice(0, 20);
 }
-export const loadNews = async () => parseNews(await get('https://suspilne.media/poltava/'));
+/** Рубрики за категорією видання та словами в заголовку; перша, що підійшла. */
+export const TOPICS = [
+  ['Світло', /світл|відключен|вимкнен|енерг|блекаут|електро/i], ['Спорт', /спорт|футбол|чемпіон|турнір|матч|ворскл/i],
+  ['Події', /кримінал|ситуац|поліці|дтп|аварі|пожеж|обстріл|атак|дрон|суд[іуо]?\b|затрим/i], ['Гроші', /бізнес|економік|гаман|тариф|цін[иа]|бюджет|пенсі/i],
+  ['Культура', /культур|афіш|театр|концерт|музе|фестивал|виставк|історі/i], ['Здоров\'я', /здоров|лікар|медиц|вакцин/i]
+];
+const topicOf = (title, cats) => (TOPICS.find(t => t[1].test(cats)) || TOPICS.find(t => t[1].test(title)))?.[0] || 'Суспільство';
+const plain = s => doc(s || '').body.textContent.trim();
+export function parseRss(text, source) {
+  const xml = new DOMParser().parseFromString(text.trim(), 'text/xml');
+  return [...xml.getElementsByTagName('item')].map(i => {
+    const tag = n => i.getElementsByTagName(n)[0], cats = [...i.getElementsByTagName('category')].map(c => c.textContent.trim());
+    let date = tag('pubDate')?.textContent || '';
+    // «Коло» цілий рік пише літній пояс, хоча час у стрічці київський.
+    if (source === 'Коло') date = date.replace(/\+0300$/, /Nov|Dec|Jan|Feb/.test(date) ? '+0200' : '+0300');
+    const title = plain(tag('title')?.textContent), url = safeUrl(tag('link')?.textContent.trim());
+    return { url, title, source, at: Date.parse(date), image: safeUrl((tag('media:content') || tag('enclosure'))?.getAttribute('url')), topic: topicOf(title, cats.join(' ')), ad: cats.includes('Реклама') };
+  }).filter(n => n.url && !n.url.endsWith('/404/') && n.title && /[а-яіїєґ]/i.test(n.title) && n.at && n.at < Date.now() + HOUR && Date.now() - n.at < 7 * 24 * HOUR && !n.ad);
+}
+/** Чекає всіх, але показує те, що вже прийшло: повільне джерело не затримує решту. */
+async function gather(jobs, combine, onPart) {
+  const got = [];
+  const all = await Promise.allSettled(jobs.map(j => j.then(l => { got.push(l); onPart?.(combine(got.flat())); })));
+  if (all.every(r => r.status === 'rejected')) throw all[0].reason;
+  return combine(got.flat());
+}
+function mergeNews(list) {
+  const seen = new Set();
+  return list.sort((a, b) => b.at - a.at).filter(n => { const k = normalize(n.title); return !seen.has(k) && seen.add(k); }).slice(0, 200);
+}
+export function loadNews(onPart) {
+  const rss = (name, source) => api('news/' + name, 15000).then(t => parseRss(t, source));
+  return gather([
+    get('https://suspilne.media/poltava/').then(t => parseNews(t).map(n => ({ ...n, source: 'Суспільне', topic: topicOf(n.title, '') }))),
+    rss('kolo', 'Коло'), rss('hvylia', 'Полтавська хвиля'), rss('0532', '0532.ua')
+  ], mergeNews, onPart);
+}
+
+/* ───────── Афіша: розмітка schema.org на сайтах квитків ───────── */
+const EVENT_TYPES = { MusicEvent: 'Концерти', TheaterEvent: 'Театр', ComedyEvent: 'Гумор', ChildrensEvent: 'Дітям', ScreeningEvent: 'Покази', Festival: 'Фестивалі' };
+export function parseEvents(html, name) {
+  const out = [];
+  for (const m of html.matchAll(/<script[^>]*ld\+json[^>]*>([\s\S]*?)<\/script>/g)) {
+    let data; try { data = JSON.parse(m[1].replace(/[\u0000-\u001f]+/g, ' ')); } catch { continue; }
+    for (const e of [].concat(data['@graph'] || data)) {
+      const at = Date.parse(e?.startDate), url = safeUrl(e?.url), title = plain(e?.name);
+      if (!at || !url || !title || /Cancelled|Postponed/.test(e.eventStatus || '')) continue;
+      const image = [].concat(e.image)[0], offer = [].concat(e.offers)[0], price = Math.round(+(offer?.lowPrice || offer?.price)) || 0;
+      out.push({ at, title, type: EVENT_TYPES[[].concat(e['@type'])[0]] || 'Інше', venue: plain(e.location?.name), image: safeUrl((image?.url || image || '').replace?.(/^(https:\/\/storage\.concert\.ua\/.*\.(?:jpe?g|png|webp)):.*$/i, '$1')), price, links: [{ name, url }] });
+    }
+  }
+  return out;
+}
+const words = s => new Set(normalize(s).match(/[\p{L}\d]{3,}/gu) || []);
+/** Та сама подія на кількох сайтах — одна картка з кількома посиланнями. */
+export function mergeEvents(list) {
+  const out = [];
+  for (const src of list.sort((a, b) => a.at - b.at)) {
+    const e = { ...src, links: [...src.links] };
+    const w = words(e.title), same = out.find(o => { if (Math.abs(o.at - e.at) > HOUR) return false; const v = words(o.title), hit = [...w].filter(x => v.has(x)).length; return hit && hit >= Math.min(w.size, v.size) * 0.6; });
+    if (!same) { out.push(e); continue; }
+    if (!same.links.some(l => l.name === e.links[0].name)) same.links.push(e.links[0]);
+    same.image ||= e.image; if (e.price) same.price = same.price ? Math.min(same.price, e.price) : e.price; if (same.type === 'Інше') same.type = e.type;
+  }
+  return out;
+}
+export const loadEvents = onPart => gather([['ibilet', 'Internet-bilet'], ['karabas', 'Karabas'], ['concert', 'Concert.ua']].map(async ([k, n]) => parseEvents(await api('events/' + k, 25000), n)), mergeEvents, onPart);
+export const loadPlaces = async () => json(await get('data/places.json', { cache: 'default' }));
+/** Тег v1.3.4.3 → «1.3.4c», як у застосунку. */
+const version = tag => { const p = tag.replace(/^v/, '').split('.'); return p.slice(0, 3).join('.') + (p.length > 3 && +p[3] > 0 ? String.fromCharCode(96 + +p[3]) : ''); };
+export async function loadReleases() {
+  return json(await get('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8')).filter(r => !r.draft && !r.prerelease).map(r => {
+    const apk = r.assets.find(a => a.name.endsWith('.apk'));
+    return { version: version(r.tag_name), at: Date.parse(r.published_at), apk: safeUrl(apk?.browser_download_url), size: apk?.size, notes: (r.body || '').split('\n').map(l => l.replace(/^[-*#]+\s*/, '').trim()).filter(Boolean) };
+  });
+}
+
 
 export const CINEMA_URL = 'https://multiplex.ua/cinema/poltava/ekvator';
 /** { "2026-12-23": { "Назва": [{ time, url, format }] } } */

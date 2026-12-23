@@ -6,17 +6,24 @@ $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
 Write-Host "http://localhost:$Port/  (Ctrl+C - stop)"
 $handler = {
-  param($ctx, $root)
+  param($ctx, $root, $cache)
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  [Net.ServicePointManager]::DefaultConnectionLimit = 24
   $gps = 'https://gps.poltava.ua/'
   $api = @{
     'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
     'cinema' = 'https://multiplex.ua/cinema/poltava/ekvator'; 'shelters' = 'https://online.poltava.ua/map/near'
+    'news/kolo' = 'https://kolo.news/rss'; 'news/hvylia' = 'https://poltavawave.com.ua/rss/'; 'news/0532' = 'https://www.0532.ua/rss'
+    'events/ibilet' = 'https://poltava.internet-bilet.ua/'; 'events/karabas' = 'https://poltava.karabas.com/'
+    'events/concert' = 'https://concert.ua/uk/catalog/poltava/all-categories'
     'gps/online' = $gps + 'online.json'; 'gps/route' = $gps + 'routes/{0}.json'
+    'goods/atb' = 'https://www.atbmarket.com/catalog/{0}?page={1}'
+    'goods/silpo' = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/1edb7330-4b55-6878-a70f-73524574f50b/products?limit=100&offset={2}&deliveryType=SelfPickup&includeChildCategories=true&category={0}'
+    'goods/metro' = 'https://stores-api.zakaz.ua/stores/48215625/categories/{0}/products/?per_page=100&page={1}'
     'gps/path' = $gps + 'path.php?act=path&id={0}'; 'gps/stops' = $gps + 'stops.php?act=stops&id={0}'
   }
   $mime = @{ '.html' = 'text/html'; '.js' = 'text/javascript'; '.css' = 'text/css'; '.json' = 'application/json'
-    '.webmanifest' = 'application/manifest+json'; '.svg' = 'image/svg+xml'; '.png' = 'image/png' }
+    '.webmanifest' = 'application/manifest+json'; '.svg' = 'image/svg+xml'; '.woff2' = 'font/woff2'; '.png' = 'image/png' }
   $res = $ctx.Response
   $res.Headers['Cache-Control'] = 'no-store'
   try {
@@ -24,10 +31,28 @@ $handler = {
     if ($path.StartsWith('/api/')) {
       $name = $path.Substring(5); $id = [string]$ctx.Request.QueryString['id']
       if (-not $api.ContainsKey($name)) { $res.StatusCode = 404; return }
-      if ($api[$name].Contains('{0}') -and $id -notmatch '^pt_(trol|bus)\d{1,3}$') { $res.StatusCode = 400; return }
-      $wc = New-Object System.Net.WebClient
-      $wc.Headers['User-Agent'] = 'Mozilla/5.0 (compatible; RitmWeb/1.0)'
-      try { $bytes = $wc.DownloadData($api[$name].Replace('{0}', $id)) } catch { $res.StatusCode = 502; return }
+      $goods = $name.StartsWith('goods/')
+      $rule = if ($goods) { '^[a-z0-9-]{3,60}$' } else { '^pt_(trol|bus)\d{1,3}$' }
+      if ($api[$name].Contains('{0}') -and $id -cnotmatch $rule) { $res.StatusCode = 400; return }
+      $page = 1; [void][int]::TryParse([string]$ctx.Request.QueryString['page'], [ref]$page); $page = [Math]::Min(5, [Math]::Max(1, $page))
+      $slot = if ($goods) { "$name $id $page" } else { $name }
+      $hit = $cache[$slot]
+      if ($hit -and $hit.until -gt [DateTime]::UtcNow) { $bytes = $hit.bytes } else {
+      $rq = [Net.WebRequest]::Create($api[$name].Replace('{0}', $id).Replace('{1}', [string]$page).Replace('{2}', [string](($page - 1) * 100)).Replace('?page=1', ''))
+      if ($goods) { $rq.Headers['Accept-Language'] = 'uk' }
+      $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
+      try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }
+      if ($name.StartsWith('news/')) { $bytes = [Text.Encoding]::UTF8.GetBytes([regex]::Replace([Text.Encoding]::UTF8.GetString($bytes), '(?s)<(content:encoded|yandex:full-text)>.*?</\1>', '')) }
+      if ($name.StartsWith('events/')) { $bytes = [Text.Encoding]::UTF8.GetBytes((([regex]::Matches([Text.Encoding]::UTF8.GetString($bytes), '(?s)<script[^>]*ld\+json[^>]*>.*?</script>') | ForEach-Object { $_.Value }) -join "`n")) }
+      if ($name -eq 'goods/atb') {
+        # One line per product: link, title, price, old price, unit, brand, photo.
+        $res0 = @('catalog-item__title[\s\S]*?href="([^"]+)"', 'catalog-item__title[\s\S]*?<a[^>]*>([^<]*)', 'value="([\d.]+)" class="product-price__top', 'value="([\d.]+)" class="product-price__bottom', 'product-price__unit">([^<]*)', 'data-brand="([^"]*)', '<img src="([^"]+)" class="catalog-item__img')
+        $lines = [Text.Encoding]::UTF8.GetString($bytes) -split '<article' | Select-Object -Skip 1 | Where-Object { -not $_.Contains('catalog-item--not-available') } | ForEach-Object { $a = $_; ($res0 | ForEach-Object { ([regex]::Match($a, $_).Groups[1].Value -replace '\s+', ' ').Trim() }) -join "`t" }
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
+      }
+      if ($goods) { $cache[$slot] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(60) } }
+      if ($name -match "^(news|events)/|^(cinema|shelters)$") { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(5) } }
+      }
       $res.ContentType = 'text/plain; charset=utf-8'
     } else {
       if ($path.EndsWith('/')) { $path += 'index.html' }
@@ -41,15 +66,27 @@ $handler = {
     $res.OutputStream.Write($bytes, 0, $bytes.Length)
   } catch { } finally { $res.Close() }
 }
-$pool = [RunspaceFactory]::CreateRunspacePool(1, 12)
+$cache = [hashtable]::Synchronized(@{})
+$pool = [RunspaceFactory]::CreateRunspacePool(8, 48)
 $pool.Open()
+# A changed server.ps1 (for example after an update) is picked up without a manual restart.
+$stamp = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc; $again = $false
 try {
   while ($listener.IsListening) {
     $task = $listener.GetContextAsync()
-    while (-not $task.Wait(300)) { }
+    while (-not $task.Wait(300)) {
+      $now = (Get-Item -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue).LastWriteTimeUtc
+      if ($now -and $now -ne $stamp) {
+        $stamp = $now; $bad = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$bad)
+        if (-not $bad) { $again = $true; break }
+      }
+    }
+    if ($again) { break }
     $ps = [PowerShell]::Create()
     $ps.RunspacePool = $pool
-    [void]$ps.AddScript($handler).AddArgument($task.Result).AddArgument($PSScriptRoot)
+    [void]$ps.AddScript($handler).AddArgument($task.Result).AddArgument($PSScriptRoot).AddArgument($cache)
     [void]$ps.BeginInvoke()
   }
-} finally { $listener.Stop() }
+} finally { $listener.Close() }
+if ($again) { & $PSCommandPath -Port $Port }
