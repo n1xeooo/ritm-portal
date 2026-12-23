@@ -5,10 +5,10 @@
 Портал проєкту [«Ритм»](https://github.com/n1xeooo/ritm): онлайн-версія застосунку, міські розділи, завантаження для Android і допомога.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="200" alt="Головна: тривога, погода, повітря, транспорт і світло за чергою">
-  <img src="docs/screenshots/prices.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO за літр">
+  <img src="docs/screenshots/home.png" width="200" alt="Головна: вітання, зимове фото Полтави, погода, світло й тривога">
+  <img src="docs/screenshots/prices.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO за упаковку й за літр">
   <img src="docs/screenshots/schedule.png" width="200" alt="Світло: циферблат на 24 години з відліком">
-  <img src="docs/screenshots/city.png" width="200" alt="Місто: загроза, укриття та стан енергосистеми">
+  <img src="docs/screenshots/city.png" width="200" alt="Місто: тривога, укриття, стан енергосистеми й транспорт">
 </p>
 
 ## Можливості
