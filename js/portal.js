@@ -14,7 +14,7 @@ const phone = n => (n.length < 6 ? n : n.startsWith('0532') ? n.replace(/(\d{4})
 const KINDS = { hospital: 'Лікарні', clinic: 'Поліклініки й клініки', pharmacy: 'Аптеки', post_office: 'Пошта', library: 'Бібліотеки', police: 'Поліція', theatre: 'Театри', townhall: 'Органи влади' };
 const FAQ = [
   ['Яка в мене черга?', 'У розділі «Світло» натисніть «Знайти за адресою». Якщо в будинку кілька підключень, точну чергу підкаже пошук за особовим рахунком на сайті Полтаваобленерго.'],
-  ['Чому світла немає, хоча за графіком воно є?', 'Можлива аварія або аварійні відключення: тоді графіки не діють. Перевірте картку «Укренерго» в розділі «Місто» та зателефонуйте до Полтаваобленерго.'],
+  ['Чому світла немає, хоча за графіком воно є?', 'Можлива аварія або аварійні відключення: тоді графіки не діють. Перевірте картку «Укренерго» в розділі «Світло» та зателефонуйте до Полтаваобленерго.'],
   ['Коли з\'являється графік на завтра?', 'Обленерго зазвичай публікує його ввечері. Поки сайт відкрито, він сам перевіряє оновлення.'],
   ['Чому не приходять сповіщення?', 'Сайт нагадує, лише поки його відкрито, хоч і у фоновій вкладці. Перевірте дозвіл у браузері та «Налаштування → Сповіщення». Застосунок для Android нагадує й тоді, коли його закрито.'],
   ['Що таке датчик світла?', 'Старий телефон лежить удома на зарядці й повідомляє, чи є світло насправді. Код датчика введіть у «Налаштування → Датчик світла вдома».'],
@@ -61,7 +61,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
   const eventsCard = () => card(head('ticket', 'Афіша', more('afisha', 'Уся афіша')) + (upcoming().length ? `<div class="rail">${upcoming().slice(0, 10).map(eventCard).join('')}</div>` : evFail()));
   function viewEvents() {
     const all = upcoming(), types = [...new Set(all.map(e => e.type))], list = all.filter(e => !evType || e.type === evType);
-    return `<div class="scroll">${chip('evType', '', 'Усе', !evType)}${types.map(t => chip('evType', t, t, evType === t)).join('')}${go('kino', `${ic('film')} Кіно`, 'chip')}</div>`
+    return `<h2 class="section">Концерти, театр, події</h2><div class="scroll">${chip('evType', '', 'Усе', !evType)}${types.map(t => chip('evType', t, t, evType === t)).join('')}</div>`
       + card(list.length ? `<div class="events">${list.slice(0, evShown).map(eventCard).join('')}</div>${list.length > evShown ? `<button class="btn soft" data-act="evMore">Показати ще (${list.length - evShown})</button>` : ''}` : evFail())
       + '<p class="foot">Дані Concert.ua, Karabas та Internet-bilet. Час і ціну перевіряйте на сайті продавця.</p>';
   }
@@ -136,13 +136,13 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
     ${card(`${head('info', 'Не знайшли відповіді?')}<p>Опишіть, що сталося, на сторінці проєкту. Для цього потрібен обліковий запис GitHub.</p><div class="row">${ext(REPO + '-portal/issues/new', 'Помилка на сайті', 'btn soft')}${ext(REPO + '/issues/new/choose', 'Помилка в застосунку', 'btn ghost')}</div>`)}
     ${card(go('nal/pro', `${ic('info', 'acc')}<span>Джерела даних і приватність<small>Звідки інформація та що зберігається</small></span>${ic('right')}`, 'item'))}</div>`;
   const MENU = [['tsiny', 'cart', 'Ціни', 'Сільпо, АТБ і METRO поруч'], ['svitlo', 'bulb', 'Світло', 'Графік, місця, порівняння'], ['svitlo/statystyka', 'chart', 'Статистика світла', 'Скільки годин без світла'], ['novyny', 'news', 'Новини', 'Полтавські видання'], ['pohoda', 'sun', 'Погода', 'По годинах і на тиждень'],
- ['afisha', 'ticket', 'Афіша', 'Концерти, театр, події'], ['kino', 'film', 'Кіно', 'Розклад сеансів'], ['transport', 'bus', 'Транспорт', 'Наживо на мапі'], ['ukryttia', 'home', 'Укриття', 'Мапа й найближчі'], ['dovidnyk', 'phone', 'Довідник', 'Телефони й заклади'], ['ihry', 'play', 'Ігри', 'Працюють без інтернету'], ['zastosunok', 'down', 'Застосунок', 'Завантажити й що нового'], ['dopomoha', 'info', 'Допомога', 'Питання та відповіді'], ['nal', 'sliders', 'Налаштування', 'Черга, сповіщення, вигляд']];
+ ['afisha', 'ticket', 'Афіша', 'Кіно, концерти, театр'], ['afisha/zaklady', 'cup', 'Заклади', 'Кафе, ресторани, дозвілля'], ['transport', 'bus', 'Транспорт', 'Наживо на мапі'], ['ukryttia', 'home', 'Укриття', 'Мапа й найближчі'], ['dovidnyk', 'phone', 'Довідник', 'Телефони й заклади'], ['ihry', 'play', 'Ігри', 'Працюють без інтернету'], ['zastosunok', 'down', 'Застосунок', 'Завантажити й що нового'], ['dopomoha', 'info', 'Допомога', 'Питання та відповіді'], ['nal', 'sliders', 'Налаштування', 'Черга, сповіщення, вигляд']];
   const viewMenu = () => card(`<div class="two">${MENU.map(([to, i, t, d]) => go(to, `${ic(i, 'acc')}<span>${t}<small>${d}</small></span>${ic('right')}`, 'item')).join('')}</div>`);
 
   return {
     cards: { news: newsCard, events: eventsCard, phones: phonesCard, version: versionCard },
     views: { novyny: viewNews, afisha: viewEvents, dovidnyk: viewDirectory, statystyka: viewStats, zastosunok: viewApp, dopomoha: viewHelp, menu: viewMenu },
-    loadHistory,
+    loadHistory, openText,
     act: {
       newsTopic(v) { topic = v; shown = 30; paint(); }, newsMore() { shown += 30; paint(); }, evType(v) { evType = v; evShown = 24; paint(); }, evMore() { evShown += 24; paint(); },
       kind(v) { kind = v; placeQ = ''; paint(); }, period(v) { period = +v; paint(); loadHistory(); }, histRetry() { loadHistory(true); }

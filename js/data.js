@@ -339,6 +339,7 @@ export function mergeEvents(list) {
   return out;
 }
 export const loadEvents = onPart => gather([['ibilet', 'Internet-bilet'], ['karabas', 'Karabas'], ['concert', 'Concert.ua']].map(async ([k, n]) => parseEvents(await api('events/' + k, 25000), n)), mergeEvents, onPart);
+export const loadVenues = async () => json(await get('data/venues.json', { cache: 'default' }));
 export const loadPlaces = async () => json(await get('data/places.json', { cache: 'default' }));
 /** Тег v1.3.4.3 → «1.3.4c», як у застосунку. */
 const version = tag => { const p = tag.replace(/^v/, '').split('.'); return p.slice(0, 3).join('.') + (p.length > 3 && +p[3] > 0 ? String.fromCharCode(96 + +p[3]) : ''); };

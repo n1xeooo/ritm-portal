@@ -297,3 +297,10 @@ a.wx { color: inherit; text-decoration: none } a.wx .ic:last-child { width: 24px
 @media (min-width: 1040px) { .quicks { grid-template-columns: repeat(4, 1fr); gap: 14px } .welcome { grid-template-columns: 1.1fr 1fr } }
 @media (hover: hover) { .quick:hover, .wnow:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent) } }
 @supports (animation-timeline: view()) { html:not([data-editing]) .bento > :not(.b-now) > .card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0 entry 140px } }
+
+/* Кіно в афіші */
+.films { display: grid; gap: 18px 28px } .films > div { min-width: 0 } .films h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px } @media (min-width: 720px) { .films { grid-template-columns: 1fr 1fr } }
+
+/* Заклади */
+.seg a { position: relative; flex: 1; display: grid; place-items: center; min-height: 46px; border-radius: 14px; text-align: center; color: var(--sub); text-decoration: none } .seg a[aria-current] { color: var(--text); font-weight: 600 } .seg:has(> a:nth-child(2)[aria-current]) { --i: 1 }
+.venues { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)) } .venue { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 18px; border-radius: var(--r-l); border: 1px solid var(--rim); background: var(--card); box-shadow: var(--shadow) } .venue h3 { font-size: 17px; font-weight: 600 } .venue .row { margin-top: auto; padding-top: 8px } .venue .chip .ic { width: 16px; height: 16px } .venue .chip { font-size: 14px; padding: 0 12px }

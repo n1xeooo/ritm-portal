@@ -19,7 +19,7 @@ export function createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile,
     const date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' });
     const [id, , alt, author, cc, page] = SEASONS[picked ?? now()];
     return card(`<div class="welcome"><div><p class="muted">${date}</p><h2 class="hello">${hello},<br><em>Полтаво</em></h2><p class="lead">Світло, ціни, транспорт, афіша й новини міста на одній сторінці.</p>
-        <div class="row"><a class="btn" href="#/svitlo">Коли буде світло</a><a class="btn ghost" href="#/afisha">Куди піти</a></div>
+        <div class="row"><a class="btn" href="#/svitlo">Коли буде світло</a><a class="btn ghost" href="#/afisha/zaklady">Куди піти</a></div>
         <div class="row seasons" role="group" aria-label="Фото міста">${SEASONS.map(([, n], i) => `<button class="chip" data-act="season" data-v="${i}" aria-pressed="${i === (picked ?? now())}">${n}</button>`).join('')}</div></div>
       <figure><img src="img/city/${id}.jpg" alt="${alt}" width="1200" height="900">
         <a class="wnow" href="#/pohoda">${ic(w ? skyIcon(w.text, w.night) : 'cloud')}<b>${w ? `${w.temp}°` : '—'}</b><span>${w ? `${w.text}<small>повітря: ${(w.air || 'немає даних').toLowerCase()}</small>` : D.weather.error ? 'немає даних' : 'завантажую…'}</span>${ic('right')}</a>
