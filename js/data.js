@@ -346,7 +346,7 @@ const version = tag => { const p = tag.replace(/^v/, '').split('.'); return p.sl
 export async function loadReleases() {
   return json(await get('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8')).filter(r => !r.draft && !r.prerelease).map(r => {
     const apk = r.assets.find(a => a.name.endsWith('.apk'));
-    return { version: version(r.tag_name), at: Date.parse(r.published_at), apk: safeUrl(apk?.browser_download_url), size: apk?.size, notes: (r.body || '').split('\n').map(l => l.replace(/^[-*#]+\s*/, '').trim()).filter(Boolean) };
+    return { version: version(r.tag_name), at: Date.parse(r.published_at), apk: safeUrl(apk?.browser_download_url), size: apk?.size, notes: (r.body || '').split('\n').map(l => ({ title: /^\s*#/.test(l), text: l.trim().replace(/^(#+|[-*])\s+/, '') })).filter(n => n.text && !/^-{3,}$/.test(n.text)) };
   });
 }
 

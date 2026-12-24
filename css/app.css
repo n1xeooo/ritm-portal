@@ -327,3 +327,6 @@ a.wx { color: inherit; text-decoration: none } a.wx .ic:last-child { width: 24px
 .bctl { position: fixed; right: 24px; top: 24px; display: flex; gap: 10px; padding: 10px; border-radius: 20px; background: var(--solid); border: 1px solid var(--rim); transition: opacity var(--slow) } [data-idle] .bctl { opacity: 0; pointer-events: none } [data-idle] .bctl:focus-within { opacity: 1; pointer-events: auto } [data-idle] .tablo { cursor: none }
 @media (min-width: 900px) and (orientation: landscape) { [data-board] body { height: 100dvh; min-height: 0; overflow: hidden } }
 @media (max-width: 899px), (orientation: portrait) { .tablo { --u: 1.6vw; grid-template: none; grid-template-columns: minmax(0, 1fr); padding: 20px 16px 90px } .tablo > section { padding: 18px } .bhead { flex-wrap: wrap; gap: 0 16px } .qdots { grid-template-columns: repeat(4, 1fr); gap: 8px } .bnews img { width: 96px; height: 72px } .bctl { top: auto; bottom: 16px; right: 50%; translate: 50%; width: max-content } }
+
+/* Опис версії: на головній — лише початок, плитка завжди однакова за висотою */
+.notes .nt { font-weight: 600 } .notes .nt:not(:first-child) { margin-top: 10px } .peek { max-height: 226px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent) }

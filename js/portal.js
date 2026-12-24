@@ -118,10 +118,12 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
 
   /* ── Застосунок ── */
   const latest = () => D.releases.data?.[0];
-  const notes = r => `<ul class="notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  /** Опис версії пишуть у Markdown: показуємо жирний текст і посилання, решту — як є. */
+  const rich = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/`([^`]+)`/g, '$1');
+  const notes = r => `<ul class="notes">${r.notes.map(n => `<li${n.title ? ' class="nt"' : ''}>${rich(n.text)}</li>`).join('')}</ul>`;
   const release = r => `<div class="release"><div><b>${esc(r.version)}</b><small>${new Date(r.at).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' })}</small></div>${notes(r)}</div>`;
   const relFail = () => fail('releases', 'Список версій не завантажився.', REPO + '/releases');
-  const versionCard = () => { const r = latest(); return card(head('refresh', 'Що нового в «Ритмі»', more('zastosunok', 'Усі версії')) + (r ? release(r) : relFail()));
+  const versionCard = () => { const r = latest(); return card(head('refresh', 'Що нового в «Ритмі»', more('zastosunok', 'Усі версії')) + (r ? `<div class="${r.notes.length > 3 ? 'peek' : ''}">${release(r)}</div>` : relFail()));
 
  };
   function viewApp() {
