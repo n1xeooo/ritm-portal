@@ -610,7 +610,7 @@ function morph(a, b) {
     if (x.nodeName !== y.nodeName || x.id !== y.id || (x.nodeName === 'IMG' && x.getAttribute('src') !== y.getAttribute('src'))) return x.replaceWith(y);
     if (x.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; return; }
     for (const { name, value } of y.attributes) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
-    for (const { name } of [...x.attributes]) if (!y.hasAttribute(name) && name !== 'data-in' && !(name === 'open' && x.nodeName === 'DETAILS')) x.removeAttribute(name);
+    for (const { name } of [...x.attributes]) if (!y.hasAttribute(name) && name !== 'data-in' && name !== 'data-closing' && !(name === 'open' && x.nodeName === 'DETAILS')) x.removeAttribute(name);
     morph(x, y);
     if (x.nodeName === 'SELECT') x.selectedIndex = Math.max(0, [...x.options].findIndex(o => o.hasAttribute('selected')));
     if (x.dataset?.live) x.value = y.getAttribute('value') || '';
@@ -829,6 +829,19 @@ const ACT = {
   testNotify: () => notify('Ритм', 'Сповіщення працюють', 'test'),
   reset() { if (!confirm('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?')) return; wiped = true; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
 };
+/** Списки <details> розкриваються й закриваються плавно; повторне натискання розвертає рух із того ж місця. */
+const folding = new WeakMap();
+document.addEventListener('click', e => {
+  const s = e.target.closest('summary'), d = s?.parentElement;
+  if (!d || e.target.closest('a') || calm.matches) return;
+  e.preventDefault();
+  const from = d.offsetHeight, opening = !d.open || d.hasAttribute('data-closing'), shut = () => { const c = getComputedStyle(d); return s.offsetHeight + parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth) + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom); };
+  folding.get(d)?.cancel();
+  d.open = true; d.toggleAttribute('data-closing', !opening);
+  const move = d.animate({ height: [`${from}px`, `${opening ? d.offsetHeight : shut()}px`], overflow: ['hidden', 'hidden'] }, { duration: 300, easing: 'cubic-bezier(.22, .8, .3, 1)' });
+  folding.set(d, move);
+  move.onfinish = () => { if (!opening) d.open = false; d.removeAttribute('data-closing'); folding.delete(d); };
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('button[data-act]');
   if (el && !el.disabled) ACT[el.dataset.act]?.(el.dataset.v, el);
