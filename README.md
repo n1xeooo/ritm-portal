@@ -5,14 +5,16 @@
 Портал проєкту [«Ритм»](https://github.com/n1xeooo/ritm): онлайн-версія застосунку, міські розділи, завантаження для Android і допомога.
 
 <p align="center">
-  <img src="docs/screenshots/home-5.png" width="200" alt="Головна: вітання, фото Полтави за порою року, погода, світло й тривога">
-  <img src="docs/screenshots/prices-5.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO">
-  <img src="docs/screenshots/basket-5.png" width="200" alt="Мій набір: конкретні товари й сума в кожному магазині">
-  <img src="docs/screenshots/schedule-5.png" width="200" alt="Світло: циферблат на 24 години з відліком">
-  <img src="docs/screenshots/afisha-5.png" width="200" alt="Афіша: сеанси кіно, концерти й театр">
-  <img src="docs/screenshots/venues-5.png" width="200" alt="Куди піти: кафе, ресторани й дозвілля">
-  <img src="docs/screenshots/weather-5.png" width="200" alt="Погода: зараз, по годинах і на тиждень">
-  <img src="docs/screenshots/news-5.png" width="200" alt="Новини полтавських видань">
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/home-phone-6.jpg"><img src="docs/screenshots/home-desktop-6.jpg" width="48%" alt="Головна: вітання, фото Полтави за порою року, погода, світло й тривога"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/prices-phone-6.jpg"><img src="docs/screenshots/prices-desktop-6.jpg" width="48%" alt="Ціни: молоко в «Сільпо», АТБ і METRO"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/basket-phone-6.jpg"><img src="docs/screenshots/basket-desktop-6.jpg" width="48%" alt="Мій набір: конкретні товари й сума в кожному магазині"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/schedule-phone-6.jpg"><img src="docs/screenshots/schedule-desktop-6.jpg" width="48%" alt="Світло: циферблат на 24 години з відліком"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/afisha-phone-6.jpg"><img src="docs/screenshots/afisha-desktop-6.jpg" width="48%" alt="Афіша: сеанси кіно, концерти й театр"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/venues-phone-6.jpg"><img src="docs/screenshots/venues-desktop-6.jpg" width="48%" alt="Куди піти: кафе, ресторани й дозвілля"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/weather-phone-6.jpg"><img src="docs/screenshots/weather-desktop-6.jpg" width="48%" alt="Погода: зараз, по годинах і на тиждень"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/news-phone-6.jpg"><img src="docs/screenshots/news-desktop-6.jpg" width="48%" alt="Новини полтавських видань"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/city-phone-6.jpg"><img src="docs/screenshots/city-desktop-6.jpg" width="48%" alt="Про Полтаву: факти й головні місця міста"></picture>
+  <picture><source media="(max-width: 767px)" srcset="docs/screenshots/board-phone-6.jpg"><img src="docs/screenshots/board-desktop-6.jpg" width="48%" alt="Табло на весь екран: годинник, світло, тривога й погода"></picture>
 </p>
 
 ## Можливості
