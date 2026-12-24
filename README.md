@@ -5,19 +5,19 @@
 Портал проєкту [«Ритм»](https://github.com/n1xeooo/ritm): онлайн-версія застосунку, міські розділи, завантаження для Android і допомога.
 
 <p align="center">
-  <img src="docs/screenshots/home-4.png" width="200" alt="Головна: вітання, фото Полтави за порою року, погода, світло й тривога">
-  <img src="docs/screenshots/light-4.png" width="200" alt="Головна у світлій темі">
-  <img src="docs/screenshots/prices-4.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO">
-  <img src="docs/screenshots/schedule-4.png" width="200" alt="Світло: циферблат на 24 години з відліком">
-  <img src="docs/screenshots/afisha-4.png" width="200" alt="Афіша: сеанси кіно, концерти й театр">
-  <img src="docs/screenshots/venues-4.png" width="200" alt="Куди піти: кафе, ресторани й дозвілля">
-  <img src="docs/screenshots/weather-4.png" width="200" alt="Погода: зараз, по годинах і на тиждень">
-  <img src="docs/screenshots/news-4.png" width="200" alt="Новини полтавських видань">
+  <img src="docs/screenshots/home-5.png" width="200" alt="Головна: вітання, фото Полтави за порою року, погода, світло й тривога">
+  <img src="docs/screenshots/prices-5.png" width="200" alt="Ціни: молоко в «Сільпо», АТБ і METRO">
+  <img src="docs/screenshots/basket-5.png" width="200" alt="Мій набір: конкретні товари й сума в кожному магазині">
+  <img src="docs/screenshots/schedule-5.png" width="200" alt="Світло: циферблат на 24 години з відліком">
+  <img src="docs/screenshots/afisha-5.png" width="200" alt="Афіша: сеанси кіно, концерти й театр">
+  <img src="docs/screenshots/venues-5.png" width="200" alt="Куди піти: кафе, ресторани й дозвілля">
+  <img src="docs/screenshots/weather-5.png" width="200" alt="Погода: зараз, по годинах і на тиждень">
+  <img src="docs/screenshots/news-5.png" width="200" alt="Новини полтавських видань">
 </p>
 
 ## Можливості
 
-- **Ціни на продукти** в «Сільпо», АТБ і METRO: пошук серед усіх товарів із підказками з першої літери, де дешевше за кілограм або літр, однакові товари поруч, вартість вашого набору.
+- **Ціни на продукти** в «Сільпо», АТБ і METRO: пошук серед усіх товарів із підказками з першої літери, де дешевше за кілограм або літр, однакові товари поруч, власний список покупок із конкретними товарами й сумою в кожному магазині.
 - **Світло за вашою чергою**, якщо воно вам потрібне: таймер до перемикання, графік на сьогодні й завтра, пошук черги за адресою.
 - **Кілька місць** і порівняння графіків: коли світло є і у вас, і там.
 - **Зміни графіка** простими словами та їхня історія.
