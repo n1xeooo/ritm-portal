@@ -2,6 +2,7 @@
 import * as X from './data.js';
 import { createWeather, skyIcon } from './weather.js';
 import { createVenues } from './venues.js';
+import { createCity } from './city.js';
 import { createBoard } from './board.js';
 import { createHero, fall } from './hero.js';
 import { TIPS } from './tips.js';
@@ -357,6 +358,7 @@ const C = createPrices({ S, esc, ic, card, head, more, rates,
 const W = createWeather({ D, ic, card, head, fail });
 const V = createVenues({ D, esc, ic, card, openText: P.openText, paint: () => paint(), toast: t => toast(t) });
 const H = createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint: () => paint() });
+const M = createCity({ esc, ic, card, head, go });
 const T = createBoard({ S, D, QUEUES, esc, ic, analyze, qName, changeText, bar, alertTile, emergency, paint: () => paint() });
 const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: H.view, cinema: cinemaCard };
 const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Вітання й фото міста', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', cinema: 'Кіно' };
@@ -563,6 +565,7 @@ function screen() {
   return {
     svitlo: { nav: 'svitlo', title: 'Світло', html: viewLight }, novyny: { nav: 'novyny', title: 'Новини Полтави', html: v.novyny },
     tsiny: { nav: 'tsiny', title: 'Ціни на продукти', html: C.view }, afisha: { nav: 'afisha', title: 'Афіша', html: () => outTabs('') + cinemaBlock() + v.afisha() },
+    misto: { nav: 'misto', title: 'Про Полтаву', html: M.view },
     tablo: { nav: 'tablo', title: 'Табло', html: T.view, enter: () => { stopView = T.start(); } },
     pohoda: { nav: 'pohoda', title: 'Погода в Полтаві', back: '', html: W.view },
     transport: { nav: 'transport', title: 'Транспорт', html: viewTransport },
@@ -648,7 +651,7 @@ let enterTimer;
 function navigate() {
   route = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   // Розділів «Кіно» й «Місто» вже немає; старі посилання ведуть туди, куди переїхав їхній вміст.
-  const moved = { kino: 'afisha', poltava: '' }[route];
+  const moved = { kino: 'afisha', poltava: 'misto' }[route];
   if (moved != null) return location.replace('#/' + moved);
   editing = false; undo = null; drag?.ghost.remove(); drag = null;
   stopView?.(); stopView = null;

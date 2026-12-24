@@ -30,6 +30,7 @@
 - **Погода** зараз, по годинах і на тиждень, якість повітря, курси НБУ.
 
 - **Застосунок:** завантаження, встановлення, історія версій, питання та відповіді.
+- **Про Полтаву:** головні місця з фото, коротка історія, відомі люди й кухня.
 - **Табло на весь екран** для телевізора чи монітора: годинник, світло з відліком, тривога, погода й новини.
 - **Сповіщення**, поки сайт відкрито, і тихі години.
 - **Три гри**, щоб скоротати час без світла.
@@ -104,6 +105,7 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | Погода й повітря | [Open-Meteo](https://open-meteo.com) |
 | Курси | [НБУ](https://bank.gov.ua) |
 | Фото міста | Вікісховище, CC BY-SA, зменшено й обрізано: [Alina Kvasha](https://commons.wikimedia.org/?curid=92618134), [Batsv](https://commons.wikimedia.org/?curid=25913701), [Alexostrov](https://commons.wikimedia.org/?curid=21355599), [Lahgo](https://commons.wikimedia.org/?curid=59454882) |
+| Розділ «Про Полтаву» | [Вікіпедія](https://uk.wikipedia.org/wiki/Полтава); фото з Вікісховища, автори підписані під знімками |
 | Мапа, заклади |
  [OpenStreetMap](https://www.openstreetmap.org/copyright) |
 
