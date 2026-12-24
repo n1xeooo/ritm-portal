@@ -878,7 +878,7 @@ document.addEventListener('change', e => {
   if (el.dataset?.act === 'compare') S.compare = el.value; else if (el.dataset?.act === 'num') S[el.dataset.k] = +el.value; else return;
   save(); el.blur(); paint();
 });
-document.addEventListener('input', e => { if (e.target.dataset?.live === 'price') C.live(e.target.value); else if (e.target.dataset?.live === 'venue') V.live(e.target.value); else if (e.target.dataset?.live) P.live(e.target.dataset.live, e.target.value); });
+document.addEventListener('input', e => { if (e.target.dataset?.live === 'price') C.live(e.target.value); else if (e.target.dataset?.live === 'bag') C.bag(e.target.value); else if (e.target.dataset?.live === 'venue') V.live(e.target.value); else if (e.target.dataset?.live) P.live(e.target.dataset.live, e.target.value); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.dataset.act !== 'watch') return;

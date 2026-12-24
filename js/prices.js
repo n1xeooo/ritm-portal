@@ -2,6 +2,7 @@
 import { API_BASE } from './config.js';
 import { normalize } from './data.js';
 import { complete } from './words.js';
+import { createBasket } from './basket.js';
 import { stems, rank, atbSections, brandOf, isBrand } from './search.js';
 
 export const SHOPS = [['silpo', 'Сільпо', 'https://silpo.ua'], ['atb', 'АТБ', 'https://www.atbmarket.com'], ['metro', 'METRO', 'https://metro.zakaz.ua']];
@@ -120,7 +121,8 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
   const wait = [];
   let cat = 'moloko', shop = '', q = '', shown = 24, mode = 'cat', active = 0, timer = 0;
   /** Набране доповнюємо до назви товару: «й» — це вже «Йогурт». Невідоме слово шукаємо як є, з трьох літер. */
-  const query = () => { const { word, guess } = complete(q); return guess || word.length > 2 ? '?' + normalize(word).replace(/\s+/g, ' ') : ''; };
+  const keyFor = text => { const { word, guess } = complete(text || ''); return guess || word.length > 2 ? '?' + normalize(word).replace(/\s+/g, ' ') : ''; };
+  const query = () => keyFor(q);
   /** Що зараз на екрані: пошук або розділ. */
   const cur = () => query() || cat;
   const defOf = c => (c[0] === '?' ? G[c].def : CATS[c]);
@@ -131,13 +133,13 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
   /** Година, а якщо магазин чи сторінка не відповіли — хвилина. */
   const fresh = g => g.at && Date.now() - g.at < (g.gap || Object.values(g.shops).includes(null) ? 60e3 : HOUR);
 
-  function runSearch(c) {
+  function runSearch(c, phrase, queue) {
     const g = G[c] ||= { shops: {}, def: { name: c.slice(1), unit: 'кг' } };
-    if (g.busy || fresh(g)) return;
+    if (g.busy || fresh(g) || (queue && Object.entries(G).filter(([k, x]) => k[0] === '?' && x.busy).length > 1)) return;
     g.busy = true; g.gap = false;
     // Магазинам — слова, як їх написано; спрощені літери потрібні лише нам для порівняння.
-    const { word, guess } = complete(q);
-    const words = word.replace(/['`ʼ’]/g, '’').replace(/[^\p{L}\p{N} .,%&+’-]/gu, ' ').replace(/\s+/g, ' ').trim(), st = stems(words, !guess), raw = {}, show = () => { if (c === query()) redraw(); };
+    const { word, guess } = complete(phrase);
+    const words = word.replace(/['`ʼ’]/g, '’').replace(/[^\p{L}\p{N} .,%&+’-]/gu, ' ').replace(/\s+/g, ' ').trim(), st = stems(words, !guess), raw = {}, show = () => { if (mode === 'basket') B.refresh(); else if (c === query()) redraw(); };
     const settle = () => {
       const brand = !guess && (raw.silpo || []).filter(p => rank(p, st)).length < 3 ? brandOf(raw.silpo || []) : '';
       for (const [name] of SHOPS) if (raw[name]) {
@@ -192,17 +194,19 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
       })).then(() => { g.at = Date.now(); g.busy = false; active--; pump(); paint(); });
     }
   }
-  function need(c) {
-    if (c[0] === '?') return runSearch(c);
+  function need(c, phrase = q, queue = false) {
+    if (c[0] === '?') return runSearch(c, phrase, queue);
     const g = G[c] ||= { shops: {} };
     if (g.busy || fresh(g)) return;
     g.busy = true; g.gap = false;
     wait.push(c); pump();
   }
   const list = (c, name) => G[c]?.shops[name];
+  /** Товари, які можна порівнювати: в наявності, звичайної фасовки, саме того виду. */
+  const fit = (c, name, only) => list(c, name)?.filter(p => p.per && !p.gone && !p.other && p.amount <= (defOf(c).max || 5) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || (t => only.test(t) && !(KINDS[c] && DONE.test(t)))(normalize(p.title))));
   /** Найдешевше за одиницю серед звичайних фасовок. */
   function best(c, name, only) {
-    const l = list(c, name)?.filter(p => p.per && !p.gone && !p.other && p.amount <= (defOf(c).max || 5) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || (t => only.test(t) && !(KINDS[c] && DONE.test(t)))(normalize(p.title))));
+    const l = fit(c, name, only);
     // У пошуку «шоколад» — спершу те, що так і зветься, а не бісквіт «Шоколад».
     return l?.length ? l.reduce((a, b) => ((b.lead || 0) - (a.lead || 0) || a.per - b.per) > 0 ? b : a) : null;
   }
@@ -212,11 +216,11 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
   const shownPrice = v => money(v);
 
   /** Рядки «товар × магазин»; найнижча ціна позначена і кольором, і галочкою. */
-  function table(rows, foot = '') {
+  function table(rows) {
     return `<table class="cmp"><thead><tr><th scope="col"><span class="vh">Товар</span></th>${SHOPS.map(s => `<th scope="col">${s[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => {
       const vals = SHOPS.map(([s]) => cell(r.cat, s, r.only, r.n)), min = !G[r.cat] || G[r.cat].busy || vals.filter(v => v != null).length < 2 ? null : mins(vals);
       return `<tr><th scope="row">${r.name}<small>${r.text}</small></th>${vals.map((v, i) => (v == null ? `<td>${waiting(r.cat, SHOPS[i][0]) ? '<i class="dots">…</i>' : '—'}</td>` : `<td class="${v === min ? 'low' : ''}">${v === min ? '<span class="vh">Найдешевше: </span>' : ''}${shownPrice(v)}</td>`)).join('')}</tr>`;
-    }).join('')}</tbody>${foot}</table>`;
+    }).join('')}</tbody></table>`;
   }
   const HOME = ['Молоко', 'Яйця', 'Хліб', 'Олія', 'Цукор'].map(n => BASKET.find(b => b.id === n));
   const pricesCard = () => card(`${head('cart', 'Де дешевше', more('tsiny', 'Усі ціни'))}${table(HOME)}<p class="muted small">Найнижча ціна в гривнях за вказану кількість.</p>${rates()}`
@@ -235,9 +239,12 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
     for (const [s] of SHOPS) for (const p of list(cur(), s) || []) if (p.key && !p.gone) ((by[p.key] ||= {})[s] ||= p);
     return Object.values(by).map(g => Object.values(g).sort((a, b) => a.price - b.price)).filter(g => g.length > 1).sort((a, b) => (b.at(-1).price - b[0].price) - (a.at(-1).price - a[0].price));
   }
+  function sorted(c) {
+    const unit = defOf(c).unit, order = p => (p.gone ? 8 : 0) + (p.lead === 1 || p.other ? 4 : 0) + (p.unit === unit ? 0 : 2) + (p.per ? 0 : 1);
+    return SHOPS.flatMap(([s]) => list(c, s) || []).sort((a, b) => order(a) - order(b) || (a.per ?? a.price) - (b.per ?? b.price));
+  }
   function results() {
-    const c = cur(), unit = defOf(c).unit, order = p => (p.gone ? 8 : 0) + (p.lead === 1 || p.other ? 4 : 0) + (p.unit === unit ? 0 : 2) + (p.per ? 0 : 1);
-    const all = SHOPS.flatMap(([s]) => list(c, s) || []).filter(p => !shop || p.shop === shop).sort((a, b) => order(a) - order(b) || (a.per ?? a.price) - (b.per ?? b.price));
+    const c = cur(), all = sorted(c).filter(p => !shop || p.shop === shop);
     if (!all.length) return !G[c].busy ? card('<p class="muted">Нічого не знайдено. Спробуйте коротшу назву або інший магазин.</p>') : card('<div class="skel"></div><div class="skel"></div>');
     return card(`<div class="offers">${all.slice(0, shown).map(offer).join('')}</div>${all.length > shown ? `<button class="btn soft" data-act="priceMore">Показати ще (${all.length - shown})</button>` : ''}`);
   }
@@ -257,26 +264,19 @@ ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g
       <h2 class="section">Усі пропозиції</h2><div class="tools"><label class="select">Магазин<select data-act="priceShop"><option value="">Усі магазини</option>${SHOPS.map(([s, n]) => `<option value="${s}" ${s === shop ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div id="results">${results()}</div>`;
   }
-  function viewBasket() {
-    const rows = BASKET.filter(b => S.basket.includes(b.id));
-    new Set(rows.map(r => r.cat)).forEach(need);
-    const full = rows.filter(r => SHOPS.every(([s]) => cell(r.cat, s, r.only) != null)), sums = SHOPS.map(([s]) => full.reduce((a, r) => a + cell(r.cat, s, r.only, r.n), 0)), min = mins(sums), left = rows.filter(r => G[r.cat].busy).length;
-    const foot = full.length ? `<tfoot><tr><th scope="row">Разом<small>товарів: ${full.length}</small></th>${sums.map(v => `<td class="${!left && v === min ? 'low' : ''}">${shownPrice(v)}</td>`).join('')}</tr></tfoot>` : '';
-    const who = SHOPS[sums.indexOf(min)]?.[1], max = Math.max(...sums);
-    return `<div class="cols2"><div class="col">${card(`${head('cart', 'Що купуємо')}<div class="row">${BASKET.map(b => `<button class="chip" data-act="basket" data-v="${b.id}" aria-pressed="${S.basket.includes(b.id)}">${b.name}</button>`).join('')}</div>`)}</div>
-      ${card(rows.length ? `${full.length ? `<div role="status"><p class="title">${left ? 'Збираю ціни…' : `Найдешевше: ${who}`}</p><p class="muted">${left ? `Залишилося товарів: ${left}` : `Різниця з найдорожчим — ${money(max - min)} грн`}</p></div>` : '<p class="muted" role="status">Збираю ціни в магазинах…</p>'}${table(rows, foot)}${full.length < rows.length && !left ? '<p class="muted small">У суму входять лише товари, які є в усіх трьох магазинах.</p>' : ''}` : '<p class="muted">Оберіть хоча б один товар.</p>')}</div>`;
-  }
-  const view = () => `${rates()}<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : viewBasket()}
+  const B = createBasket({ S, SHOPS, BASKET, esc, ic, card, head, money, paint, save, G, need, list, fit, keyFor, sorted, photo, link, fullTitle, perUnit });
+  const view = () => `${rates()}<div class="seg" role="group" aria-label="Вигляд">${[['cat', 'За товаром'], ['basket', 'Мій набір']].map(([k, n]) => `<button data-act="priceMode" data-v="${k}" aria-pressed="${mode === k}">${n}</button>`).join('')}</div>${mode === 'cat' ? viewCat() : B.view()}
     <p class="foot">Ціни з онлайн-каталогів, оновлюються раз на годину: Сільпо — найнижча ціна серед магазинів Полтави, METRO — Полтава,
  АТБ — магазини Полтави; під час пошуку в АТБ переглядаємо лише відповідні розділи. На полиці ціна може відрізнятися. Порівнюємо найдешевший товар кожного виду, а не однакову якість.</p>`;
 
   return {
     card: pricesCard, view, wantHome: () => new Set(HOME.map(b => b.cat)).forEach(need),
+    bag: v => B.live(v),
     shop(v) { shop = v; shown = 24; },
     live(v) { q = v; shown = 24; clearTimeout(timer); timer = setTimeout(redraw, 300); },
     act: {
       priceWord(v) { q = v; shown = 24; paint(); }, priceCat(v) { cat = v; q = ''; shown = 24; paint(); }, priceMode(v) { mode = v; paint(); }, priceMore() { shown += 24; paint(); }, priceRetry() { G[cur()].at = 0; paint(); },
-      basket(v) { S.basket = S.basket.includes(v) ? S.basket.filter(x => x !== v) : [...S.basket, v]; save(); paint(); }
+      ...B.act
     }
   };
 }
