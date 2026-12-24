@@ -2,6 +2,7 @@
 import * as X from './data.js';
 import { createWeather, skyIcon } from './weather.js';
 import { createVenues } from './venues.js';
+import { createBoard } from './board.js';
 import { createHero, fall } from './hero.js';
 import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
@@ -52,6 +53,7 @@ const I = {
   rain: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500', snow: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M8 19v.01M12 18v.01M16 19v.01M10 21.500v.01M14 21.500v.01', fog: 'M7 14a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 14zM5 17.500h14M8 20.500h8', storm: 'M7 15a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 15M13 12l-3 4.500h4L11.500 21', wind: 'M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7',
   check: 'm5 12.500 4.500 4.500L19 7.500', move: 'M12 3v18M3 12h18M9.500 5.500 12 3l2.500 2.500M9.500 18.500 12 21l2.500-2.500M5.500 9.500 3 12l2.500 2.500M18.500 9.500 21 12l-2.500 2.500',
   cup: 'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.500a2.500 2.500 0 0 1 0 5H16M8 3v3M12 3v3',
+  screen: 'M3 5h18v11H3zM9 20h6M12 16v4',
   nosky: 'M7 18.500a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18.500zM4 4l16 17',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'
 };
@@ -151,7 +153,7 @@ function changeNotice(q, date, was, now, isNext, tracking) {
   if (parts.length) queueNotice(`${qName(q)}: графік на ${isNext ? 'завтра' : 'сьогодні'} змінено`, `${parts.slice(0, 3).join('. ')}\nВимкнення: ${outText(now, from)}`, `chg${date}${q}`);
 }
 const JOBS = {
-  schedule: { every: MIN, hidden: 3 * MIN, run: refreshSchedule, when: () => S.onboarded || /^(svitlo|nal)/.test(route) },
+  schedule: { every: MIN, hidden: 3 * MIN, run: refreshSchedule, when: () => S.onboarded || /^(svitlo|nal|tablo)/.test(route) },
   alerts: { every: 20e3, hidden: MIN, run: X.loadAlerts, done: onAlerts },
   grid: { every: 10 * MIN, hidden: 10 * MIN, run: X.loadGrid, done: onGrid },
   weather: { every: 15 * MIN, run: X.loadWeather },
@@ -390,6 +392,7 @@ const C = createPrices({ S, esc, ic, card, head, more, rates,
 const W = createWeather({ D, ic, card, head, fail });
 const V = createVenues({ D, esc, ic, card, openText: P.openText, paint: () => paint(), toast: t => toast(t) });
 const H = createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint: () => paint() });
+const T = createBoard({ S, D, QUEUES, esc, ic, analyze, qName, changeText, bar, alertTile, emergency, paint: () => paint() });
 const CARDS = { ...P.cards, hero: lightCard, prices: C.card, now: H.view, cinema: cinemaCard };
 const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', now: 'Вітання й фото міста', news: 'Новини', events: 'Афіша', phones: 'Телефони', version: 'Що нового в «Ритмі»', cinema: 'Кіно' };
 
@@ -501,7 +504,7 @@ function viewLight() {
     <div class="legend"><span class="on">Світло є · ${hours(on)}</span><span class="off">Світла немає · ${hours(SLOTS - on)}</span></div>
     <div class="row chips"><span class="tagc on">${Math.round(on / SLOTS * 100)}% зі світлом</span><span class="tagc">Макс. вікно світла: ${dur(longest * 30)}</span></div>`);
   const ints = card(`${head('clock', 'Усі інтервали')}${past.length ? `<button class="more" data-act="past" aria-expanded="${pastOpen}">${pastOpen ? 'Сховати минулі' : `Ще минулих: ${past.length}`}${ic(pastOpen ? 'up' : 'down')}</button>` : ''}<ul class="ints">${pastOpen ? past.map(r => rowOf(r, -1)).join('') : ''}${rest.map(rowOf).join('')}</ul>`);
-  return hero() + tabs + go('svitlo/statystyka', `${ic('chart')}<span>Статистика: скільки годин без світла</span>${ic('right')}`, 'wide narrow') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard()], 'LRLRLLLR');
+  return hero() + tabs + go('svitlo/statystyka', `${ic('chart')}<span>Статистика: скільки годин без світла</span>${ic('right')}`, 'wide narrow') + go('tablo', `${ic('screen')}<span>Табло на весь екран для телевізора чи монітора</span>${ic('right')}`, 'wide narrow only-big') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard()], 'LRLRLLLR');
 }
 function places(t) {
   return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')
@@ -599,6 +602,7 @@ function screen() {
   return {
     svitlo: { nav: 'svitlo', title: 'Світло', html: viewLight }, novyny: { nav: 'novyny', title: 'Новини Полтави', html: v.novyny },
     tsiny: { nav: 'tsiny', title: 'Ціни на продукти', html: C.view }, afisha: { nav: 'afisha', title: 'Афіша', html: () => outTabs('') + cinemaBlock() + v.afisha() },
+    tablo: { nav: 'tablo', title: 'Табло', html: T.view, enter: () => { stopView = T.start(); } },
     pohoda: { nav: 'pohoda', title: 'Погода в Полтаві', back: '', html: W.view },
     transport: { nav: 'transport', title: 'Транспорт', html: viewTransport },
     ukryttia: { nav: 'dovidnyk', title: 'Укриття', back: 'dovidnyk', mount: mountShelters }, ihry: { nav: 'svitlo', title: 'Ігри', back: 'svitlo', html: () => `<div class="narrow col">${viewGames()}</div>` },
@@ -827,7 +831,7 @@ async function copy(text, ok) { try { await navigator.clipboard.writeText(text);
 
 /* ───────── Дії ───────── */
 const ACT = {
-  ...P.act, ...C.act, ...V.act,
+  ...P.act, ...C.act, ...V.act, ...T.act,
   hide(v) { undo = null; const off = S.hidden.includes(v); S.hidden = off ? S.hidden.filter(k => k !== v) : [...S.hidden, v]; save(); paint(); if (!off && !editing) toast(`Блок «${NAMES[v.split(":")[1]]}» сховано. Повернути можна кнопкою з олівцем угорі`); },
   forget() { S.onboarded = false; save(); paint(); toast('Графік світла більше не показуємо. Чергу можна обрати знову'); },
   async refresh() { tipSeed++; await run('schedule'); toast(D.schedule.error ? 'Джерела графіка не відповідають. Показую збережений графік.' : 'Графік оновлено'); },
