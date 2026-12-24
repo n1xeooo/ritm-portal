@@ -445,39 +445,3 @@ export const loadCars = async id => (json(await api('gps/route?id=' + id, 12000)
   +r.X > 49.3 && +r.X < 49.8 && +r.Y > 34.3 && +r.Y < 34.8 && (!r.Timestamp || Date.now() / 1000 - r.Timestamp < 900));
 export const loadPath = async id => json(await api('gps/path?id=' + id));
 export const loadStops = async id => json(await api('gps/stops?id=' + id));
-
-/* ───────── Датчик світла вдома: ntfy.sh ───────── */
-const NTFY = 'https://ntfy.sh';
-export function newTopic() {
-  const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
-  return 'ritm-' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => abc[b % abc.length]).join('');
-}
-export const normalizeTopic = s => s.trim().split('/').pop().toLowerCase().match(/^ritm-[a-z0-9]{12,40}$/)?.[0] || null;
-export function parseSensor(ndjson) {
-  const msgs = ndjson.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } })
-    .filter(o => o?.event === 'message' && o.tags?.some(t => t === 'ritm-on' || t === 'ritm-off'))
-    .map(o => {
-      const tag = p => o.tags.find(t => t.startsWith(p))?.slice(p.length);
-      return { on: o.tags.includes('ritm-on'), at: +tag('at-') || o.time * 1000, battery: tag('bat-') ? +tag('bat-') : null };
-    }).sort((a, b) => a.at - b.at);
-  const last = msgs.at(-1);
-  if (!last) return null;
-  let since = last.at;
-  for (const m of [...msgs].reverse()) { if (m.on !== last.on) break; since = m.at; }
-  return { on: last.on, since, seen: last.at, battery: last.battery };
-}
-export const loadSensor = async topic => parseSensor(await get(`${NTFY}/${topic}/json?poll=1&since=12h`));
-export function sensorStream(topic, onMessage) {
-  const es = new EventSource(`${NTFY}/${topic}/sse`);
-  es.onmessage = onMessage;
-  return es;
-}
-export async function publishSensor(topic, on, battery, changed) {
-  const at = Date.now();
-  await get(NTFY + '/', { method: 'POST', body: JSON.stringify({
-    topic, title: on ? '💡 Вдома є світло' : '🕯 Вдома немає світла',
-    message: `${changed ? 'З' : "Датчик на зв'язку ·"} ${kyiv(at).hhmm}${battery == null ? '' : ` · заряд датчика ${battery}%`}`,
-    tags: [on ? 'ritm-on' : 'ritm-off', `at-${at}`, ...(battery == null ? [] : [`bat-${battery}`]), ...(changed ? ['changed'] : [])],
-    priority: changed ? 4 : 1
-  }) });
-}

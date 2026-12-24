@@ -143,7 +143,6 @@ a.chip { text-decoration: none; color: inherit } a.chip.acc { color: var(--accen
 select, input { min-height: 48px; padding: 0 14px; border-radius: var(--r-s); border: 1px solid rgba(var(--ink), .3); background: var(--solid); color: var(--text); font-size: 16px; width: 100% }
 form { display: grid; gap: 12px }
 .swatches button { width: 44px; height: 44px; border-radius: 50%; background: var(--c); border: 4px solid var(--solid); box-shadow: 0 0 0 2px transparent } .swatches [aria-pressed=true] { box-shadow: 0 0 0 2px var(--text) }
-.code { font: 600 16px ui-monospace, Consolas, monospace; user-select: all }
 .about { display: flex; align-items: center; gap: 14px }
 .src li { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid rgba(var(--ink), .08) } .src span { color: var(--sub) } .src a { text-align: right }
 .sessions { display: flex; flex-wrap: wrap; gap: 8px } .ses { min-width: 72px; padding: 9px 12px; border-radius: var(--r-s); text-align: center; text-decoration: none; font-weight: 700; background: color-mix(in srgb, var(--accent) 15%, transparent) } .ses small { display: block; font-weight: 400 } .gone { color: var(--sub); background: rgba(var(--ink), .05); text-decoration: line-through }

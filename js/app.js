@@ -23,7 +23,7 @@ const DEFAULTS = {
   order: { home: ['now', 'hero', 'news', 'prices', 'phones', 'events', 'cinema', 'version'] },
   notify: false, nLight: true, lead: 15, nChanges: true, nEmergency: true, nAlerts: true, nMorning: false, nTomorrow: true, nNews: false,
   quiet: false, quietFrom: 23, quietTo: 7, pending: [], sent: {}, lastAlert: null, lastNews: 0,
-  watch: null, watchLast: null, sensorOn: false, sensorTopic: null, compare: '', promoHiddenAt: 0, hidden: [], basket: BASKET_DEFAULT
+  compare: '', promoHiddenAt: 0, hidden: [], basket: BASKET_DEFAULT
 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ritm') || '{}') }; } catch { /* пошкоджені дані — починаємо спочатку */ }
@@ -31,9 +31,11 @@ try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ritm') || '{}') }; 
 if (S.order?.home?.join() === 'hero,now,news,events,phones,cinema,version,currency') S.order = { ...S.order, home: DEFAULTS.order.home };
 let wiped = false;
 const save = () => { if (!wiped) try { localStorage.setItem('ritm', JSON.stringify(S)); } catch { /* сховище вимкнено або повне */ } };
+// Датчика світла на сайті більше немає — прибираємо його збережений код.
+if ('watch' in S || 'sensorTopic' in S) { for (const k of ['watch', 'watchLast', 'sensorOn', 'sensorTopic']) delete S[k]; save(); }
 
 /** Дані з мережі: { data, at, error, busy }. */
-const D = Object.fromEntries(['alerts', 'grid', 'weather', 'currency', 'news', 'transport', 'cinema', 'shelters', 'sensor', 'schedule', 'events', 'releases', 'places', 'venues'].map(k => [k, {}]));
+const D = Object.fromEntries(['alerts', 'grid', 'weather', 'currency', 'news', 'transport', 'cinema', 'shelters', 'schedule', 'events', 'releases', 'places', 'venues'].map(k => [k, {}]));
 let route = '', day = 'today', cinemaDay = null, cinemaAll = false, editing = false, drag = null, undo = null,
 
  gridOpen = false, pastOpen = false, stopView = null, last = '', tipSeed = Math.random() * 1000 | 0;
@@ -165,8 +167,7 @@ const JOBS = {
   releases: { every: 6 * HOUR, run: X.loadReleases, when: () => /^($|zastosunok)/.test(route) },
   places: { every: DAY, run: X.loadPlaces, when: () => route === 'dovidnyk' },
   venues: { every: DAY, run: X.loadVenues, when: () => route === 'afisha/zaklady' },
-  shelters: { every: DAY, run: freshShelters, when: () => /^(dovidnyk|ukryttia)/.test(route) },
-  sensor: { every: 5 * MIN, hidden: 5 * MIN, run: () => X.loadSensor(S.watch), done: onSensor, when: () => S.watch }
+  shelters: { every: DAY, run: freshShelters, when: () => /^(dovidnyk|ukryttia)/.test(route) }
 };
 /** Збережена копія показується одразу, свіжий реєстр підвантажується слідом. */
 async function freshShelters() {
@@ -260,35 +261,6 @@ function onNews(list) {
   if (S.nNews && S.lastNews && top.at > S.lastNews && !isQuiet()) notify('Новини Полтави', top.title, 'news');
   S.lastNews = Math.max(S.lastNews, top.at); save();
 }
-function onSensor(s) {
-  if (!s) return;
-  const now = s.on ? 'on' : 'off';
-  if (S.watchLast && S.watchLast !== now) notify(s.on ? '💡 Вдома дали світло' : '🕯 Вдома зникло світло', `За датчиком, з ${kyiv(s.since).hhmm}`, 'sensor');
-  S.watchLast = now; save();
-}
-let stream;
-function watchSensor() {
-  stream?.close(); stream = null;
-  // Історія ntfy поповнюється із запізненням у кілька секунд — тому перечитуємо трохи згодом.
-  if (S.watch) stream = X.sensorStream(S.watch, () => setTimeout(() => run('sensor'), 2500));
-}
-let sensor;
-async function startSensor() {
-  if (!S.sensorOn || sensor || !navigator.getBattery) return;
-  const b = await navigator.getBattery();
-  const send = async (changed, tries = 36) => {
-    try { await X.publishSensor(S.sensorTopic, b.charging, Math.round(b.level * 100), changed); }
-    catch { if (changed && tries && sensor) setTimeout(() => send(changed, tries - 1), 5000); }
-  };
-  const onchange = () => { send(true); paint(); };
-  b.addEventListener('chargingchange', onchange);
-  const timer = setInterval(() => send(false), 10 * MIN);
-  const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
-  document.addEventListener('visibilitychange', wake);
-  wake(); send(false);
-  sensor = { b, stop() { b.removeEventListener('chargingchange', onchange); clearInterval(timer); document.removeEventListener('visibilitychange', wake); sensor = null; } };
-  paint();
-}
 
 /* ───────── Картки ───────── */
 const card = (html, cls = '') => `<section class="card ${cls}">${html}</section>`;
@@ -326,14 +298,7 @@ function hero() {
     ${warn ? `<button class="note warn" data-act="refresh">${ic('warn')}<span>${warn}</span></button>` : ''}
     <div class="outs"><h3>Сьогодні ${offSum(a.today)}</h3><ul>${outs(a.today, t.slot)}</ul></div>${tom ? `<div class="outs"><h3>Завтра ${offSum(tom)}</h3><ul>${outs(tom, -1)}</ul></div>` : ''}
     <p class="tip">${ic('bulb')}<span><b>${esc(tt)}.</b> ${esc(tx)}</span></p>
-    ${sensorRow()}${reportRow(a)}<div class="line"><button class="btn soft" data-act="queues">Змінити чергу</button><small>${D.schedule.busy ? 'Оновлюю…' : `Оновлено ${ago(S.fetchedAt)}`}</small></div></div>`, 'hero raised power');
-}
-function sensorRow() {
-  if (!S.watch) return '';
-  const s = D.sensor.data;
-  if (!s) return `<p class="sub">${ic('plug')} Датчик: ${D.sensor.at ? 'повідомлень за 12 годин немає' : 'підключаюся…'}</p>`;
-  const quiet = Date.now() - s.seen > 25 * MIN;
-  return `<p class="sub">${ic('plug')}<span>Вдома за датчиком: <b class="${s.on ? 't-ok' : 't-danger'}">${s.on ? 'світло є' : 'світла немає'}</b> з ${kyiv(s.since).hhmm}${s.battery == null ? '' : ` · заряд ${s.battery}%`}${quiet ? ` · мовчить з ${kyiv(s.seen).hhmm}` : ''}</span></p>`;
+    ${reportRow(a)}<div class="line"><button class="btn soft" data-act="queues">Змінити чергу</button><small>${D.schedule.busy ? 'Оновлюю…' : `Оновлено ${ago(S.fetchedAt)}`}</small></div></div>`, 'hero raised power');
 }
 function reportText(r) {
   const d = dur(r.min);
@@ -556,7 +521,7 @@ const sw = (key, title, text = '', disabled = false) => `<button class="item sw"
 const chips = (key, list) => `<div class="row chips">${list.map(([v, n]) => `<button class="chip" data-act="set" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(S[key]) === String(v)}">${n}</button>`).join('')}</div>`;
 const entry = (to, icon, title, text) => go(to, `${ic(icon, 'acc')}<span>${title}<small>${text}</small></span>${ic('right')}`, 'item');
 const viewSettings = () => card(entry('nal/cherha', 'pin', 'Черга та місця', `${S.onboarded ? esc(qName(S.queue)) : 'Не обрано'} · місць: ${S.places.length}`) + entry('nal/spov', 'bell', 'Сповіщення', S.notify && canNotify() ? 'Увімкнено, поки сайт відкрито' : 'Вимкнено')
-  + entry('nal/datchyk', 'plug', 'Датчик світла вдома', S.watch ? 'Підключено' : S.sensorOn ? 'Цей пристрій — датчик' : 'Чи є світло насправді') + entry('nal/vyhliad', 'palette', 'Вигляд', 'Тема, колір, скло')
+  + entry('nal/vyhliad', 'palette', 'Вигляд', 'Тема, колір, скло')
   + entry('nal/dani', 'refresh', 'Оновлення та дані', S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося') + entry('nal/pro', 'info', 'Про «Ритм»', 'Джерела, приватність, застосунок для Android'), 'narrow');
 const hoursList = v => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
 const SUB = {
@@ -568,10 +533,6 @@ const SUB = {
     + card(`${head('bulb', 'Світло')}${sw('nLight', 'Нагадувати про перемикання', 'Перед вимкненням і увімкненням світла', off)}<p class="muted">За скільки хвилин</p>${chips('lead', [5, 10, 15, 30, 60].map(n => [n, n]))}${sw('nChanges', 'Зміни графіка', 'Коли графік змінюється або виходить на завтра', off)}${sw('nEmergency', 'Аварійні вимкнення', 'Навіть у тихі години', off)}${sw('nMorning', 'Зведення на сьогодні', 'Зранку: скільки вимкнень сьогодні', off)}${sw('nTomorrow', 'Зведення на завтра', 'Увечері: скільки вимкнень і коли', off)}`)
     + card(`${head('warn', 'Тривоги й новини')}${sw('nAlerts', 'Повітряні тривоги', 'Не єдине джерело: зважайте на сирени', off)}${sw('nNews', 'Новини Полтави', '', off)}`)
     + card(`${sw('quiet', 'Тихі години', 'Сповіщення про світло й новини не надходять, а зміни графіка чекають ранку')}${S.quiet ? `<div class="row"><label class="select">Тиша з<select data-act="num" data-k="quietFrom">${hoursList(S.quietFrom)}</select></label><label class="select">до<select data-act="num" data-k="quietTo">${hoursList(S.quietTo)}</select></label></div>${S.quietFrom === S.quietTo ? '<p class="t-warn small">Початок і кінець збігаються — тиша не діє.</p>' : ''}` : ''}<button class="btn ghost" data-act="testNotify" ${off ? 'disabled' : ''}>Надіслати тестове сповіщення</button>`); }],
-  datchyk: ['Датчик світла вдома', () => card(`${head('plug', 'Стежити за датчиком')}<p class="muted">Старий телефон удома на зарядці повідомляє, чи є світло насправді. Датчиком може бути застосунок «Ритм» або ця сторінка на іншому пристрої.</p>
-    ${S.watch ? `${sensorRow()}<button class="btn ghost" data-act="unwatch">Відключити датчик</button>` : `<form data-act="watch"><label class="field">Код датчика<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ritm-…" required></label><button class="btn soft">Підключити</button></form>`}`)
-    + card(`${head('phone', 'Цей пристрій — датчик')}${navigator.getBattery ? `${sw('sensorOn', 'Режим датчика', 'Пристрій лежить на зарядці, а сторінка лишається відкритою')}${S.sensorOn ? `<p class="muted">Зараз: ${sensor?.b.charging ? 'заряджається — світло є' : 'не заряджається — світла немає'}. Код для інших пристроїв:</p><p class="code">${S.sensorTopic}</p><button class="btn soft" data-act="copyCode">Скопіювати код</button>` : ''}
-    <p class="muted small">Стан світла й заряд надсилаються на відкритий сервіс ntfy.sh. Їх бачить кожен, хто знає код, — діліться ним лише зі своїми.</p>` : '<p class="muted">Цей браузер не повідомляє про зарядку. Скористайтеся Chrome на Android або застосунком «Ритм».</p>'}`)],
   vyhliad: ['Вигляд', () => card(`${head('palette', 'Тема')}<div class="themes">${[['light', 'Світла'], ['dark', 'Темна'], ['system', 'Як у системі']].map(([v, n]) => `<button data-act="set" data-k="theme" data-v="${v}" aria-pressed="${S.theme === v}">${themeArt(v)}<span>${n}</span></button>`).join('')}</div><p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
     ${sw('amoled', 'Чорний фон у темній темі', 'Економить заряд на OLED-екранах')}${sw('glass', 'Ефект скла', 'Вимкніть на слабкому пристрої')}${sw('reportsOn', 'Звірка з реальністю', 'Відмітки «світло є / немає» на головній: наскільки точний графік')}`)],
   dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Джерело — «Лапка Світла», а якщо вона не відповідає — сайт АТ «Полтаваобленерго».${S.fetchedAt && S.source ? ` Зараз показано графік ${S.source === 'lapka' ? 'з «Лапки Світла»' : 'із сайту обленерго'}.` : ''} Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
@@ -859,7 +820,6 @@ const ACT = {
     const next = !isOn(k);
     if (k === 'notify' && next && !(await askNotify())) { toast('Браузер не дозволив сповіщення'); paint(); return; }
     S[k] = next;
-    if (k === 'sensorOn') { S.sensorTopic ||= X.newTopic(); if (S.sensorOn) startSensor(); else sensor?.stop(); }
     save(); look(); paint();
   },
   set(v, el) { const k = el.dataset.k; S[k] = typeof DEFAULTS[k] === 'number' ? +v : v; save(); if (k === 'theme' || k === 'accent') lookFrom(el); else { look(); paint(); } },
@@ -867,8 +827,6 @@ const ACT = {
   placeBell(i) { S.places[i].notify = !S.places[i].notify; save(); paint(); },
   placeDel(i) { const [p] = S.places.splice(i, 1); save(); paint(); toast(`Місце «${p.label}» видалено`); },
   testNotify: () => notify('Ритм', 'Сповіщення працюють', 'test'),
-  unwatch() { S.watch = S.watchLast = null; D.sensor = {}; save(); watchSensor(); paint(); },
-  copyCode: () => copy(S.sensorTopic, 'Код скопійовано'),
   reset() { if (!confirm('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?')) return; wiped = true; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
 };
 document.addEventListener('click', e => {
@@ -883,14 +841,6 @@ document.addEventListener('change', e => {
   save(); el.blur(); paint();
 });
 document.addEventListener('input', e => { if (e.target.dataset?.live === 'price') C.live(e.target.value); else if (e.target.dataset?.live === 'bag') C.bag(e.target.value); else if (e.target.dataset?.live === 'venue') V.live(e.target.value); else if (e.target.dataset?.live) P.live(e.target.dataset.live, e.target.value); });
-document.addEventListener('submit', e => {
-  e.preventDefault();
-  if (e.target.dataset.act !== 'watch') return;
-  const code = X.normalizeTopic(e.target.code.value);
-  if (!code) return toast('Код має починатися з «ritm-». Скопіюйте його з пристрою-датчика.');
-  document.activeElement?.blur();
-  S.watch = code; S.watchLast = null; save(); watchSensor(); run('sensor');
-});
 
 /* ───────── Вигляд і хід часу ───────── */
 const darkSys = matchMedia('(prefers-color-scheme: dark)');
@@ -922,7 +872,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ti
 look();
 navigate();
 setInterval(tick, 1000);
-watchSensor(); startSensor();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Без цього слухача Safari на iPhone не показує стан натискання (:active).
 addEventListener('touchstart', () => {}, { passive: true });
