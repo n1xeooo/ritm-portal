@@ -8,7 +8,7 @@ import { createHero, fall } from './hero.js';
 import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
 import { transportMap, shelterMap } from './map.js';
-import { RELEASES, REPO } from './config.js';
+import { RELEASES, REPO, BOT } from './config.js';
 import { createPortal } from './portal.js';
 import { createPrices, BASKET_DEFAULT } from './prices.js';
 
@@ -325,6 +325,8 @@ const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform 
 const promo = () => (ios || Date.now() - S.promoHiddenAt < 60 * DAY ? '' : card(`<img src="img/icon.svg" alt="" width="44" height="44"><div><b>«Ритм» для Android</b><p>Нагадає про світло й тривогу, навіть коли браузер закрито. Віджети, без реклами, безкоштовно.</p>
   <a href="#/zastosunok">Завантажити й дізнатися більше</a></div><button class="icon" data-act="hidePromo" aria-label="Сховати">${ic('x')}</button>`, 'promo'));
 
+/** Телеграм-бот: сповіщення працюють і тоді, коли сайт закрито, зокрема на iPhone. */
+const botLink = (cls = '') => `<a class="wide ${cls}" href="${BOT}" target="_blank" rel="noopener">${ic('bell')}<span>Бот у Telegram: тривоги, зміни графіка й нагадування перед вимкненням</span>${ic('right')}</a>`;
 function alertCard() {
   const a = alertNow(), list = D.shelters.data?.list || [];
   const n = list.filter(s => !s.p).length;
@@ -366,6 +368,11 @@ const NAMES = { hero: 'Світло', prices: 'Ціни на продукти', 
 /* ───────── Екрани ───────── */
 const wide = matchMedia('(min-width: 900px)');
 /** Дві колонки на широкому екрані; sides ('LRL…') каже, куди яку картку, без нього — по черзі. */
+/** Другорядні переходи зі сторінки світла. На телефоні бот є рядком угорі, а табло не потрібне, тож замість картки — одна кнопка. */
+const usefulCard = () => {
+  const row = (icon, title, text) => `${ic(icon)}<span>${title}<small>${text}</small></span>${ic('right')}`;
+  return card(`${head('bulb', 'Корисне')}<div><a class="item" href="${BOT}" target="_blank" rel="noopener">${row('bell', 'Бот у Telegram', 'Тривоги, зміни графіка й нагадування перед вимкненням')}</a>${go('svitlo/statystyka', row('chart', 'Статистика', 'Скільки годин без світла'), 'item')}${go('tablo', row('screen', 'Табло на весь екран', 'Для телевізора чи монітора'), 'item only-big')}</div>`, 'useful') + go('svitlo/statystyka', `${ic('chart')}<span>Статистика: скільки годин без світла</span>${ic('right')}`, 'wide useful-phone');
+};
 function columns(list, sides) {
   const cards = list.map((html, i) => ({ html, side: sides?.[i] })).filter(c => c.html);
   if (!wide.matches) return `<div class="col">${cards.map(c => c.html).join('')}</div>`;
@@ -456,10 +463,10 @@ document.addEventListener('keydown', e => {
   const [area, key] = g.dataset.v.split(':'), l = visible(area), over = l[l.indexOf(key) + step], v = g.dataset.v;
   if (over) { placeTile(v, `${area}:${over}`); $(`[data-act=grab][data-v="${v}"]`)?.focus(); }
 });
-const viewHome = () => (S.onboarded && emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]);
+const viewHome = () => (S.onboarded && emergency() ? `<div class="note danger">${ic('warn')}<span><b>Аварійні вимкнення</b>За повідомленням Укренерго графіки можуть не діяти.</span></div>` : '') + board('home', [promo()]) + botLink('botline');
 
 function viewLight() {
-  if (!S.onboarded) return `<div class="narrow col">${pickCard()}${gridCard()}${gamesCard()}</div>`;
+  if (!S.onboarded) return `<div class="narrow col">${pickCard()}${botLink()}${gridCard()}${gamesCard()}</div>`;
   const t = kyiv(), next = addDays(t.iso, 1), iso = day === 'today' ? t.iso : next, isToday = iso === t.iso, s = slotsOf(iso, S.queue);
   const tabs = `<div class="seg" role="group" aria-label="День">${[['today', 'Сьогодні', t.iso], ['next', 'Завтра', next]].map(([k, n, d]) => `<button data-act="day" data-v="${k}" aria-pressed="${day === k}">${n} · ${dm(d)}</button>`).join('')}</div>`;
   if (!s) return hero() + tabs + card(`<div class="empty">${ic('cal', 'big')}<div><b>${isToday ? 'Графіка на сьогодні немає' : 'Графіка на завтра ще немає'}</b><p>${isToday ? 'Обленерго його не опублікувало.' : 'Обленерго зазвичай публікує його ввечері.'}</p></div></div><button class="btn soft" data-act="refresh">Оновити</button>`) + columns([places(t), gridCard(), gamesCard()]);
@@ -471,7 +478,7 @@ function viewLight() {
     <div class="legend"><span class="on">Світло є · ${hours(on)}</span><span class="off">Світла немає · ${hours(SLOTS - on)}</span></div>
     <div class="row chips"><span class="tagc on">${Math.round(on / SLOTS * 100)}% зі світлом</span><span class="tagc">Макс. вікно світла: ${dur(longest * 30)}</span></div>`);
   const ints = card(`${head('clock', 'Усі інтервали')}${past.length ? `<button class="more" data-act="past" aria-expanded="${pastOpen}">${pastOpen ? 'Сховати минулі' : `Ще минулих: ${past.length}`}${ic(pastOpen ? 'up' : 'down')}</button>` : ''}<ul class="ints">${pastOpen ? past.map(r => rowOf(r, -1)).join('') : ''}${rest.map(rowOf).join('')}</ul>`);
-  return hero() + tabs + go('svitlo/statystyka', `${ic('chart')}<span>Статистика: скільки годин без світла</span>${ic('right')}`, 'wide narrow') + go('tablo', `${ic('screen')}<span>Табло на весь екран для телевізора чи монітора</span>${ic('right')}`, 'wide narrow only-big') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard()], 'LRLRLLLR');
+  return hero() + tabs + botLink('narrow botline') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard(), usefulCard()], 'LRLRLLLRR');
 }
 function places(t) {
   return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')

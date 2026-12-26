@@ -4,3 +4,4 @@
 export const API_BASE = '';
 export const RELEASES = 'https://github.com/n1xeooo/ritm/releases/latest';
 export const REPO = 'https://github.com/n1xeooo/ritm';
+export const BOT = 'https://t.me/ritm_pl_bot';
