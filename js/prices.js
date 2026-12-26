@@ -3,6 +3,7 @@ import { API_BASE } from './config.js';
 import { normalize } from './data.js';
 import { complete } from './words.js';
 import { createBasket } from './basket.js';
+import { createHistory } from './history.js';
 import { stems, rank, atbSections, brandOf, isBrand } from './search.js';
 
 export const SHOPS = [['silpo', 'Сільпо', 'https://silpo.ua'], ['atb', 'АТБ', 'https://www.atbmarket.com'], ['metro', 'METRO', 'https://metro.zakaz.ua']];
@@ -114,10 +115,34 @@ function unitOf(p) {
   const m = `${p.size || ''} ${p.title}`.toLowerCase().match(/\d\s*(мл|л|кг|гр|г)(?![а-яіїєґ])/);
   return m ? (m[1] === 'мл' || m[1] === 'л' ? 'л' : 'кг') : 'шт';
 }
+/** Розділ показуємо цілком, а other — товар іншого виду (згущене серед молока): у порівняння не йде. В АТБ розділи спільні, тож чуже відкидаємо. */
+function refine(c, name, out) {
+  const def = CATS[c];
+  return out.flatMap(p => { const t = normalize(p.title), named = !def.yes || def.yes.test(t); return named || name !== 'atb' ? { ...priced(p, name, def), other: !named || !!def.no?.test(t) } : []; });
+}
+function priced(p, name, def) {
+    const one = p.kilo ? 1 : def.unit === 'шт' ? 1 : (p.size && amountOf(p.size, def.unit, def.dense)) || amountOf(p.title, def.unit, def.dense);
+    // METRO продає й упаковками: «0,75л 6шт» — ціна за всі шість; якщо «6х0,75л», множник уже врахований.
+    const packed = p.bundle > 1 && !p.kilo && def.unit !== '10 шт' && !/\d\s*[xх×*]\s*\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л)|\d\s*(?:кг|г|мл|л)\s*[xх×*]\s*\d/i.test(p.title);
+    const amount = one && packed ? one * p.bundle : one, x = { ...p, shop: name, unit: def.unit, amount, per: amount ? p.price / amount : null };
+    return { ...x, key: keyOf(x) };
+}
+/** Товар для порівняння: в наявності, звичайної фасовки, саме того виду. */
+const usable = (p, max = 5) => p.per && !p.gone && !p.other && p.amount <= max;
+const ofKind = (p, only, raw) => { const t = normalize(p.title); return only.test(t) && !(raw && DONE.test(t)); };
+export const CAT_IDS = Object.keys(CATS);
+/** Для історії цін (збирає сервер): найнижча ціна за одиницю в мережі; розділи з видами — окремо за кожним видом. */
+export async function cheapest(c, name) {
+  let partial = false;
+  const l = refine(c, name, await loadPages(name, `goods/${name}?id=${CATS[c][name]}`, null, () => { partial = true; }));
+  if (partial || !l.length) throw new Error(partial ? 'not all pages answered' : 'empty section');
+  const low = only => { const v = l.filter(p => usable(p, CATS[c].max) && (!only || ofKind(p, only, true))).map(p => p.per); return v.length ? Math.round(Math.min(...v) * 100) / 100 : null; };
+  return Object.fromEntries(KINDS[c] ? KINDS[c].map(k => [`${c}/${k.name}`, low(k.only)]) : [[c, low()]]);
+}
 const money = n => n.toFixed(2).replace('.', ',');
 
 export function createPrices({ S, esc, ic, card, head, more, rates, paint, save }) {
-  const G = {};
+  const G = {}, H = createHistory({ SHOPS, card, head, money, paint });
   const wait = [];
   let cat = 'moloko', shop = '', q = '', shown = 24, mode = 'cat', active = 0, timer = 0;
   /** Набране доповнюємо до назви товару: «й» — це вже «Йогурт». Невідоме слово шукаємо як є, з трьох літер. */
@@ -170,18 +195,6 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
   }
 
   const loadShop = async (c, name, part) => refine(c, name, await loadPages(name, `goods/${name}?id=${CATS[c][name]}`, l => part(refine(c, name, l)), () => { G[c].gap = true; }));
-  /** Розділ показуємо цілком, а other — товар іншого виду (згущене серед молока): у порівняння не йде. В АТБ розділи спільні, тож чуже відкидаємо. */
-  function refine(c, name, out) {
-    const def = CATS[c];
-    return out.flatMap(p => { const t = normalize(p.title), named = !def.yes || def.yes.test(t); return named || name !== 'atb' ? { ...priced(p, name, def), other: !named || !!def.no?.test(t) } : []; });
-  }
-  function priced(p, name, def) {
-      const one = p.kilo ? 1 : def.unit === 'шт' ? 1 : (p.size && amountOf(p.size, def.unit, def.dense)) || amountOf(p.title, def.unit, def.dense);
-      // METRO продає й упаковками: «0,75л 6шт» — ціна за всі шість; якщо «6х0,75л», множник уже врахований.
-      const packed = p.bundle > 1 && !p.kilo && def.unit !== '10 шт' && !/\d\s*[xх×*]\s*\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л)|\d\s*(?:кг|г|мл|л)\s*[xх×*]\s*\d/i.test(p.title);
-      const amount = one && packed ? one * p.bundle : one, x = { ...p, shop: name, unit: def.unit, amount, per: amount ? p.price / amount : null };
-      return { ...x, key: keyOf(x) };
-  }
   /** Щонайбільше два розділи одночасно; той, що на екрані, — без черги. */
   function pump() {
     while (wait.length && (active < 2 || wait.includes(cat))) {
@@ -202,8 +215,8 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
     wait.push(c); pump();
   }
   const list = (c, name) => G[c]?.shops[name];
-  /** Товари, які можна порівнювати: в наявності, звичайної фасовки, саме того виду. */
-  const fit = (c, name, only) => list(c, name)?.filter(p => p.per && !p.gone && !p.other && p.amount <= (defOf(c).max || 5) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || (t => only.test(t) && !(KINDS[c] && DONE.test(t)))(normalize(p.title))));
+  /** Товари, які можна порівнювати. */
+  const fit = (c, name, only) => list(c, name)?.filter(p => usable(p, defOf(c).max) && (c[0] !== '?' || (p.unit === defOf(c).unit && (!G[c].lead || p.lead > 1))) && (!only || ofKind(p, only, KINDS[c])));
   /** Найдешевше за одиницю серед звичайних фасовок. */
   function best(c, name, only) {
     const l = fit(c, name, only);
@@ -259,6 +272,7 @@ export function createPrices({ S, esc, ic, card, head, more, rates, paint, save 
     const failed = SHOPS.filter(([s]) => list(cat, s) === null).map(s => s[1]);
     return `${chips}${KINDS[cat] ? card(table(KINDS[cat])) : `<div class="three tops">${SHOPS.map(([s, name], i) => { const p = tops[i]; return p ? link(p, `<div class="line"><span>${name}</span>${ready && p.per === min ? '<em>Найвигідніше</em>' : ''}</div><p class="sum">${money(p.price)} грн<small>${p.kilo ? 'за кг' : perUnit(p)}</small></p><div class="pick">${photo(p)}<span>${esc(fullTitle(p))}</span></div>`, `card${ready && p.per === min ? ' win' : ''}`) : card(`<div class="line"><span>${name}</span></div>${waiting(cat, s) ? '<div class="skel"></div>' : `<p class="muted">${list(cat, s) === null ? 'Магазин зараз не відповідає.' : list(cat, s).some(p => !p.gone) ? 'Схожі товари є у списку нижче.' : list(cat, s).length ? 'Зараз немає в наявності.' : 'В онлайн-каталозі такого немає.'}</p>`}`); }).join('')}</div>`}
       ${failed.length && !G[cat].busy ? `<p class="row"><button class="btn soft" data-act="priceRetry">Спробувати ще раз: ${failed.join(', ')}</button></p>` : ''}
+      ${cat[0] === '?' ? '' : H.view(cat, KINDS[cat], CATS[cat].unit)}
       ${twins.length ? card(`${head('swap', 'Однаковий товар у різних магазинах')}<div class="twins">${twins.slice(0, 12).map(g => `<div class="twin">${photo(g.find(p => p.img) || g[0])}<div><b>${esc(fullTitle(g[0]))}</b><p>
 ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g[0].price === g[1].price ? '' : 'low')).join('')}</p></div></div>`).join('')}</div>`) : ''}
       <h2 class="section">Усі пропозиції</h2><div class="tools"><label class="select">Магазин<select data-act="priceShop"><option value="">Усі магазини</option>${SHOPS.map(([s, n]) => `<option value="${s}" ${s === shop ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
@@ -275,7 +289,7 @@ ${g.map((p, i) => link(p, `${shopName[p.shop]} <b>${money(p.price)}</b>`, i || g
     shop(v) { shop = v; shown = 24; },
     live(v) { q = v; shown = 24; clearTimeout(timer); timer = setTimeout(redraw, 300); },
     act: {
-      priceWord(v) { q = v; shown = 24; paint(); }, priceCat(v) { cat = v; q = ''; shown = 24; paint(); }, priceMode(v) { mode = v; paint(); }, priceMore() { shown += 24; paint(); }, priceRetry() { G[cur()].at = 0; paint(); },
+      priceWord(v) { q = v; shown = 24; paint(); }, priceHist: v => H.pick(v), priceCat(v) { cat = v; q = ''; shown = 24; paint(); }, priceMode(v) { mode = v; paint(); }, priceMore() { shown += 24; paint(); }, priceRetry() { G[cur()].at = 0; paint(); },
       ...B.act
     }
   };
