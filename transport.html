@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="uk" data-page="transport" data-theme="amoled" data-accent="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Транспорт Полтави онлайн: тролейбуси й автобуси на мапі — Ритм</title>
+<meta name="description" content="Де зараз тролейбус або автобус у Полтаві: маршрути й машини на мапі наживо, зупинки та кількість машин на лінії.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Транспорт Полтави онлайн: тролейбуси й автобуси на мапі — Ритм">
+<meta property="og:description" content="Де зараз тролейбус або автобус у Полтаві: маршрути й машини на мапі наживо, зупинки та кількість машин на лінії.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/FixelText-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/FixelText-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/FixelDisplay-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script>try{let s=JSON.parse(localStorage.ritm||'{}'),d=document.documentElement.dataset;d.theme=s.theme=='light'||s.theme=='system'&&!matchMedia('(prefers-color-scheme: dark)').matches?'light':s.amoled===false?'dark':'amoled';d.accent=s.accent||0}catch{}</script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header id="top">
+  <a class="brand" href="#/"><img src="img/icon.svg" alt="" width="34" height="34"><b>Ритм</b></a>
+  <nav id="menu" aria-label="Розділи порталу">
+    <a href="#/novyny">Новини</a>
+    <a href="#/tsiny">Ціни</a>
+    <a href="#/afisha">Афіша</a>
+    <a href="#/transport">Транспорт</a>
+    <a href="#/svitlo">Світло</a>
+    <a href="#/dovidnyk">Довідник</a>
+    <a href="#/zastosunok">Застосунок</a>
+    <a href="#/misto">Полтава</a>
+  </nav>
+  <a class="queue" id="wx" href="#/pohoda" hidden></a>
+  <button class="icon box" id="mode" data-act="mode" aria-label="Змінити тему"><svg class="ic sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button>
+  <a class="queue" id="queue" href="#/svitlo" hidden></a>
+  <button class="icon box" id="sky" data-act="sky" hidden></button>
+  <button class="icon box" id="edit" data-act="edit" aria-label="Змінити плитки" hidden></button>
+
+  <a class="icon box" id="gear" href="#/nal" aria-label="Налаштування"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3M15 5v4M9 10v4M15 15v4"/></svg></a>
+</header>
+
+<div id="alarm" aria-live="assertive"></div>
+<div id="crumb"><h1>Транспорт</h1></div>
+<main id="view"></main>
+<section id="about" class="card">
+<h2>Де зараз тролейбус чи автобус у Полтаві</h2>
+<p>Оберіть маршрут, щоб побачити на мапі його лінію, зупинки й машини, які зараз на ній працюють. Біля кожного маршруту вказано, скільки машин на лінії.</p>
+<p>Положення машин надходить із міської системи gps.poltava.ua. Якщо маршруту «зараз немає на лінії», система не бачить на ньому жодної машини.</p>
+<p>Під час повітряної тривоги транспорт може зупинятися: зважайте на сирени й повідомлення міста.</p>
+<p>Дивіться також: <a href="afisha.html">афіша Полтави</a>, <a href="tsiny.html">ціни на продукти</a>, <a href="svitlo.html">графік світла</a>.</p>
+</section>
+<footer id="foot">
+  <div><a class="brand" href="#/"><img src="img/icon.svg" alt="" width="30" height="30"><b>Ритм</b></a><p>Неофіційний некомерційний портал Полтави. Під час тривоги зважайте на сирени та офіційні сигнали.</p>
+    <address><b>Зв'язок</b><a href="https://t.me/n1xeooo" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 3 11.500l6 2 2 6 3.500-4.500 4.500 3.500zM9 13.500 21 4"/></svg>Telegram: @n1xeooo</a><a href="mailto:nixeoj@gmail.com"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>nixeoj@gmail.com</a></address></div>
+  <nav aria-label="Додаткові посилання"><a href="tsiny.html">Ціни на продукти</a><a href="svitlo.html">Світло</a><a href="#/svitlo/statystyka">Статистика світла</a><a href="transport.html">Транспорт</a><a href="#/ukryttia">Укриття</a><a href="#/misto">Про Полтаву</a><a href="afisha.html">Афіша й кіно</a><a href="#/ihry">Ігри</a><a href="#/tablo">Табло на екран</a><a href="#/zastosunok">Застосунок</a><a href="#/dopomoha">Допомога</a><a href="#/nal/pro">Джерела й приватність</a><a href="https://github.com/n1xeooo/ritm-portal" target="_blank" rel="noopener">GitHub</a></nav>
+</footer>
+<nav id="tabs" aria-label="Розділи">
+  <a href="#/"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-5H9v5H4z"/></svg>Головна</a>
+
+  <a href="#/novyny"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 13h7M7 16h4"/></svg>Новини</a>
+  <a href="#/tsiny"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.500l2.200 11h10l2.300-8H6.500M9 20v.01M17 20v.01"/></svg>Ціни</a>
+  <a href="#/svitlo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17h6M10 20h4M8.5 14a6 6 0 1 1 7 0c-.6.5-.9 1.200-1 3h-5c-.1-1.800-.4-2.500-1-3z"/></svg>Світло</a>
+  <a href="#/menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Ще</a>
+</nav>
+<dialog id="dialog" aria-label="Ритм"></dialog>
+<div id="toast" role="status"></div>
+<noscript>Щоб побачити графік, увімкніть JavaScript або відкрийте <a href="https://www.poe.pl.ua/disconnection/power-outages/">сайт Полтаваобленерго</a>.</noscript>
+</body>
+</html>

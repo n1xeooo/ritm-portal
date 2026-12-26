@@ -73,6 +73,7 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | Файл | Що всередині |
 |---|---|
 | `index.html`, `css/app.css` | каркас сторінки й вигляд |
+| `tsiny.html`, `afisha.html`, `svitlo.html`, `transport.html` | сторінки розділів для пошуковиків; збирає `pages.ps1` з `index.html` |
 | `js/app.js` | екрани, налаштування, сповіщення |
 | `js/portal.js` | новини, афіша, довідник, статистика, застосунок, допомога |
 | `js/prices.js` | порівняння цін: розділи, фасовки, збіг товарів |
@@ -86,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | `zastosunok.html`, `img/` | сторінка про застосунок для Android |
 | `worker.js`, `server.ps1` | проксі для публікації та для локального запуску |
 
-Змінили файли сайту — збільшіть номер `CACHE` у `sw.js`.
+Змінили файли сайту — збільшіть номер `CACHE` у `sw.js`. Змінили `index.html` — запустіть `pages.ps1`.
 
 ## Джерела даних
 

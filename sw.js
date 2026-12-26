@@ -1,6 +1,6 @@
 // Офлайн-копія сайту: спершу мережа, без неї — збережене. Дані (/api, графіки) сюди не потрапляють.
-const CACHE = 'ritm-32';
-const SHELL = ['./', 'css/app.css', 'js/app.js', 'js/data.js', 'js/config.js', 'js/tips.js', 'js/games.js', 'js/map.js', 'js/portal.js', 'js/weather.js', 'js/hero.js', 'js/venues.js', 'js/prices.js', 'js/basket.js', 'js/board.js', 'js/city.js', 'js/search.js', 'js/words.js', 'fonts/FixelText-Regular.woff2', 'fonts/FixelText-SemiBold.woff2', 'fonts/FixelDisplay-Bold.woff2', 'img/icon.svg', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'data/shelters.json', 'data/places.json', 'data/venues.json'];
+const CACHE = 'ritm-33';
+const SHELL = ['./', 'tsiny.html', 'afisha.html', 'svitlo.html', 'transport.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/config.js', 'js/tips.js', 'js/games.js', 'js/map.js', 'js/portal.js', 'js/weather.js', 'js/hero.js', 'js/venues.js', 'js/prices.js', 'js/basket.js', 'js/board.js', 'js/city.js', 'js/search.js', 'js/words.js', 'fonts/FixelText-Regular.woff2', 'fonts/FixelText-SemiBold.woff2', 'fonts/FixelDisplay-Bold.woff2', 'img/icon.svg', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'data/shelters.json', 'data/places.json', 'data/venues.json'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

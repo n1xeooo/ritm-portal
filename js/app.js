@@ -600,10 +600,14 @@ function paint() {
     const to = el.hash.slice(2), on = to === sc.nav || (to === 'menu' && !!el.closest('#tabs') && !IN_TABS.includes(sc.nav));
     if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   }
-  document.title = sc.title ? `${sc.title} — Ритм` : 'Ритм — портал Полтави: новини, ціни, афіша, світло';
+  const own = PAGE.route && route === PAGE.route;
+  if ($('#about')) $('#about').hidden = !own;
+  document.title = own ? PAGE.title : sc.title ? `${sc.title} — Ритм` : 'Ритм — портал Полтави: новини, ціни, афіша, світло';
   if (sc.html) put($('#view'), sc.html());
   tick(false);
 }
+/** Окрема сторінка розділу (tsiny.html тощо, їх збирає pages.ps1): без # в адресі відкриває свій розділ. */
+const PAGE = { route: document.documentElement.dataset.page || '', title: document.title };
 /** Приводить наявні вузли до нового вигляду: плавні переходи, прокрутка й відкриті картинки не збиваються. */
 function morph(a, b) {
   const need = b.childNodes.length;
@@ -649,7 +653,7 @@ function lookFrom(el) {
 }
 let enterTimer;
 function navigate() {
-  route = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  route = decodeURIComponent((location.hash || `#/${PAGE.route}`).replace(/^#\/?/, ''));
   // Розділів «Кіно» й «Місто» вже немає; старі посилання ведуть туди, куди переїхав їхній вміст.
   const moved = { kino: 'afisha', poltava: 'misto' }[route];
   if (moved != null) return location.replace('#/' + moved);
