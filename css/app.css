@@ -79,7 +79,7 @@ hr { border: 0; border-top: 1px solid rgba(var(--ink), .1); margin: 12px 0 }
 #foot { margin-top: 48px; padding: 28px 0 12px; border-top: 1px solid var(--rim); color: var(--sub); font-size: 14px; display: grid; gap: 20px } #foot p { max-width: 46ch; margin-top: 10px } #foot .brand { color: var(--text) } #foot nav { display: grid; align-content: start; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 20px } #foot nav a { padding: 8px 0; color: var(--sub); text-decoration: none }
 
 .col { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
-.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start } .cols.even { align-items: stretch } .cols.even > .col > * { flex: 1 0 auto }
 #view > * + * { margin-top: 14px }
 .narrow { max-width: 640px; margin-inline: auto; width: 100% }
 .card { display: block; position: relative; padding: 18px; border-radius: var(--r-l); border: 1px solid var(--rim); color: inherit; text-decoration: none; background: var(--card); box-shadow: var(--shadow); overflow: hidden; transition: border-color var(--mid) }
@@ -309,7 +309,6 @@ a.wx { color: inherit; text-decoration: none } a.wx .ic:last-child { width: 24px
 @media (min-width: 720px) { .bento > .b-now { grid-column: 1 / -1 } .welcome { grid-template-columns: 1fr 1fr; gap: 40px; align-items: center } .wnow { left: -14px } }
 @media (min-width: 1040px) { .quicks { grid-template-columns: repeat(4, 1fr); gap: 14px } .welcome { grid-template-columns: 1.1fr 1fr } }
 @media (hover: hover) { .quick:hover, .wnow:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent) } }
-@supports (animation-timeline: view()) { html:not([data-editing]) .bento > :not(.b-now) > .card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0 entry 140px } }
 
 /* Кіно в афіші */
 .films { display: grid; gap: 18px 28px } .films > div { min-width: 0 } .films h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px } @media (min-width: 720px) { .films { grid-template-columns: 1fr 1fr } }

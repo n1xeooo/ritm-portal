@@ -379,6 +379,33 @@ function columns(list, sides) {
   const col = side => `<div class="col">${cards.filter((c, i) => (c.side || 'LR'[i % 2]) === side).map(c => c.html).join('')}</div>`;
   return `<div class="cols">${col('L')}${col('R')}</div>`;
 }
+/**
+ * Те саме, але картки самі розходяться так, щоб колонки були однакової висоти: міряємо їх у прихованому блоці.
+ * Залишок у кілька пікселів добирає CSS (.cols.even). Перша картка завжди ліворуч, sides — бажані місця.
+ * Без потреби картки не переставляємо: не тоді, коли щось розгорнуто, і не заради дрібниць.
+ */
+let placed = { key: '', sides: '' };
+function evenColumns(list, sides) {
+  const at = list.map((html, i) => i).filter(i => list[i]), cards = at.map(i => list[i]), want = at.map(i => sides[i]).join('');
+  if (!wide.matches) return columns(cards);
+  const view = $('#view'), key = `${route}|${day}|${at}`, same = placed.key === key;
+  if (!(same && (gridOpen || pastOpen || $('details[open]', view)))) {
+    const probe = document.createElement('div');
+    probe.className = 'cols'; probe.style.cssText = 'height:0;overflow:hidden;visibility:hidden';
+    probe.innerHTML = `<div>${cards.map(c => `<div>${c}</div>`).join('')}</div>`;
+    view.append(probe);
+    const tall = [...probe.firstChild.children].map(e => e.offsetHeight + 14);
+    probe.remove();
+    const gap = p => Math.abs(tall.reduce((a, h, i) => a + (p[i] === 'L' ? h : -h), 0));
+    let best = '', cost = Infinity;
+    for (let m = 0; m < 1 << (cards.length - 1); m++) {
+      const p = cards.map((_, i) => (i && m >> (i - 1) & 1 ? 'R' : 'L')).join(''), c = gap(p) + 8 * [...p].filter((x, i) => x !== want[i]).length;
+      if (c < cost) { cost = c; best = p; }
+    }
+    if (!same || gap(placed.sides) > gap(best) + 60) placed = { key, sides: best };
+  }
+  return columns(cards, placed.sides).replace('class="cols"', 'class="cols even"');
+}
 const orderOf = area => [...S.order[area].filter(k => DEFAULTS.order[area].includes(k)), ...DEFAULTS.order[area].filter(k => !S.order[area].includes(k))];
 const visible = area => orderOf(area).filter(k => !S.hidden.includes(`${area}:${k}`));
 function board(area, extra = []) {
@@ -469,7 +496,7 @@ function viewLight() {
   if (!S.onboarded) return `<div class="narrow col">${pickCard()}${botLink()}${gridCard()}${gamesCard()}</div>`;
   const t = kyiv(), next = addDays(t.iso, 1), iso = day === 'today' ? t.iso : next, isToday = iso === t.iso, s = slotsOf(iso, S.queue);
   const tabs = `<div class="seg" role="group" aria-label="День">${[['today', 'Сьогодні', t.iso], ['next', 'Завтра', next]].map(([k, n, d]) => `<button data-act="day" data-v="${k}" aria-pressed="${day === k}">${n} · ${dm(d)}</button>`).join('')}</div>`;
-  if (!s) return hero() + tabs + card(`<div class="empty">${ic('cal', 'big')}<div><b>${isToday ? 'Графіка на сьогодні немає' : 'Графіка на завтра ще немає'}</b><p>${isToday ? 'Обленерго його не опублікувало.' : 'Обленерго зазвичай публікує його ввечері.'}</p></div></div><button class="btn soft" data-act="refresh">Оновити</button>`) + columns([places(t), gridCard(), gamesCard()]);
+  if (!s) return hero() + tabs + card(`<div class="empty">${ic('cal', 'big')}<div><b>${isToday ? 'Графіка на сьогодні немає' : 'Графіка на завтра ще немає'}</b><p>${isToday ? 'Обленерго його не опублікувало.' : 'Обленерго зазвичай публікує його ввечері.'}</p></div></div><button class="btn soft" data-act="refresh">Оновити</button>`) + evenColumns([places(t), gridCard(), gamesCard()], 'LRL');
   const list = runs(s), on = count(s, '0'), longest = Math.max(0, ...list.filter(r => !r.off).map(r => r.to - r.from));
   const past = isToday ? list.filter(r => r.to <= t.slot) : [], rest = list.filter(r => !past.includes(r));
   const rowOf = (r, i) => { const cur = isToday && r.from <= t.slot && r.to > t.slot; return `<li class="${r.off ? 'off' : 'on'}${cur ? ' cur' : ''}"><i></i><div><b>${slotTime(r.from)}–${slotTime(r.to)}</b><span>${r.off ? 'Світла немає' : 'Світло є'}</span></div><div><small>${dur((r.to - r.from) * 30)}</small>${cur ? '<em>Зараз</em>' : isToday && i === 1 ? '<em class="next">Далі</em>' : ''}</div></li>`; };
@@ -478,7 +505,7 @@ function viewLight() {
     <div class="legend"><span class="on">Світло є · ${hours(on)}</span><span class="off">Світла немає · ${hours(SLOTS - on)}</span></div>
     <div class="row chips"><span class="tagc on">${Math.round(on / SLOTS * 100)}% зі світлом</span><span class="tagc">Макс. вікно світла: ${dur(longest * 30)}</span></div>`);
   const ints = card(`${head('clock', 'Усі інтервали')}${past.length ? `<button class="more" data-act="past" aria-expanded="${pastOpen}">${pastOpen ? 'Сховати минулі' : `Ще минулих: ${past.length}`}${ic(pastOpen ? 'up' : 'down')}</button>` : ''}<ul class="ints">${pastOpen ? past.map(r => rowOf(r, -1)).join('') : ''}${rest.map(rowOf).join('')}</ul>`);
-  return hero() + tabs + botLink('narrow botline') + columns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard(), usefulCard()], 'LRLRLLLRR');
+  return hero() + tabs + botLink('narrow botline') + evenColumns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard(), usefulCard()], 'LRLRLLLRR');
 }
 function places(t) {
   return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')
