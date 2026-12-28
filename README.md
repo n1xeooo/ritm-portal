@@ -50,7 +50,7 @@ cd ritm-portal
 powershell -ExecutionPolicy Bypass -File server.ps1
 ```
 
-Графіки світла беруться з [Лапки Світла](https://api.lapka.help): створіть поруч із `server.ps1` файл `.dev.vars` з рядком `LAPKA_API_KEY=ваш_ключ`. Файл не потрапляє в git. Без ключа сайт бере графік обленерго.
+Графіки світла беруться з [Лапки Світла](https://api.lapka.help): створіть поруч із `server.ps1` файл `.dev.vars` з рядком `LAPKA_API_KEY=ваш_ключ`. Тривоги беруться з [«Повітряної тривоги»](https://api.ukrainealarm.com) за ключем `UKRAINEALARM_KEY=ваш_ключ` у тому ж файлі; без нього — з alerts.in.ua. Файл не потрапляє в git. Без ключа сайт бере графік обленерго.
 
 Відкрийте http://localhost:8080/. Інший порт: додайте `-Port 8090`. Зупинити: `Ctrl+C`.
 
@@ -97,7 +97,7 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | Графіки світла | [Лапка Світла](https://api.lapka.help); запасне джерело — [Полтаваобленерго](https://www.poe.pl.ua) |
 | Черга за адресою, статистика світла | [Полтаваобленерго](https://www.poe.pl.ua) |
 
-| Тривоги | [alerts.in.ua](https://alerts.in.ua) |
+| Тривоги | [«Повітряна тривога»](https://api.ukrainealarm.com); запасне джерело — [alerts.in.ua](https://alerts.in.ua) |
 | Стан енергосистеми | [канал Укренерго](https://t.me/s/Ukrenergo) |
 | Укриття | [«Полтава Цифрова»](https://online.poltava.ua/map/near) |
 | Транспорт | [gps.poltava.ua](https://gps.poltava.ua) |

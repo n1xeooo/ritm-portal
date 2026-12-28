@@ -119,7 +119,7 @@ export async function lookup(street, house) {
   return { kind: 'none', message: clean(o.gav_message) };
 }
 
-/* ───────── Повітряні тривоги: alerts.in.ua ───────── */
+/* ───────── Повітряні тривоги: «Повітряна тривога» (ukrainealarm.com), запасне джерело — alerts.in.ua ───────── */
 const KINDS = [
   ['air raid', 'Повітряна тривога'], ['artillery', 'Загроза артобстрілу'], ['urban', 'Загроза вуличних боїв'],
   ['chemical', 'Хімічна небезпека'], ['radiation', 'Радіаційна небезпека'], ['nuclear', 'Ядерна небезпека']
@@ -177,7 +177,27 @@ export function parseAlerts(body) {
     kind
   };
 }
+const TYPES = { AIR: 0, ARTILLERY: 1, URBAN_FIGHTS: 2, CHEMICAL: 3, NUCLEAR: 5 };
+/** Відповідь ukrainealarm.com у тому самому вигляді, що й parseAlerts; null — відповідь не схожа на звіт. */
+export function parseAlarm(text) {
+  const o = json(text), list = Array.isArray(o) ? o : o?.list, total = Array.isArray(o) ? o.length : o?.total;
+  // Десь у країні тривога є завжди. Порожній звіт — радше збій, і «тривоги немає» з нього не випливає.
+  if (!Array.isArray(list) || !(total > 0)) return null;
+  const hits = list.filter(r => isPoltava(r.regionName || '')).flatMap(r => (r.activeAlerts || [])
+    .filter(a => a.type !== 'INFO' && (!a.regionId || a.regionId === r.regionId)).map(a => ({ place: r.regionName.trim(), a })));
+  if (!hits.length) return { active: false };
+  const near = Math.min(...hits.map(h => rank(h.place))), all = hits.filter(h => rank(h.place) === near);
+  const { place, a } = all.sort((x, y) => (TYPES[x.a.type] ?? 9) - (TYPES[y.a.type] ?? 9))[0];
+  const levels = a.activeAlertLevels || [], red = !levels.length || levels.some(l => l.alertLevel !== 'Yellow');
+  const reason = (levels.find(l => (l.alertLevel !== 'Yellow') === red && l.reason)?.reason || '').replace(/\s+/g, ' ').trim(), at = Date.parse(a.lastUpdate);
+  const known = THREATS.find(([re]) => re.test(reason.toLowerCase()))?.[1], own = /[а-яґєії]/i.test(reason) && reason.length <= 80 ? reason : '';
+  return {
+    threat: a.type === 'AIR' ? known || own || (!levels.length ? '' : red ? 'Ракети або масована атака' : 'Загроза дронів') : '',
+    active: true, level: red ? 'red' : 'yellow', place, since: at ? kyiv(at).hhmm : null, kind: KINDS[TYPES[a.type]]?.[1] || 'Тривога'
+  };
+}
 export async function loadAlerts() {
+  try { const a = parseAlarm(await api('alarm', 8000)); if (a) return a; } catch { /* запасне джерело нижче */ }
   const a = parseAlerts(await api('alerts', 12000));
   if (!a) throw new Error('Невідомий формат звіту');
   return a;

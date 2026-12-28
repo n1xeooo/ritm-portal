@@ -10,6 +10,8 @@ const ATB = [442, 310, 960, 630];
 const ROUTES = {
   // Графіки світла; ключ — у секреті LAPKA_API_KEY, до браузера він не потрапляє. Немає ключа — сайт бере графік обленерго.
   light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: 60, key: 'LAPKA_API_KEY' },
+  // Тривоги: офіційний застосунок «Повітряна тривога»; ключ — у секреті UKRAINEALARM_KEY. Джерело дозволяє 1 запит на хвилину. Немає ключа чи відповіді — сайт бере alerts.
+  alarm: { url: () => 'https://api.ukrainealarm.com/api/v3/alerts', ttl: 60, key: 'UKRAINEALARM_KEY', scheme: '', trim: 'alarm' },
   alerts: { url: () => 'https://api.alerts.in.ua/v3/alerts/active.md', ttl: 15 },
   grid: { url: () => 'https://t.me/s/Ukrenergo', ttl: 60 },
   cinema: { url: () => 'https://multiplex.ua/cinema/poltava/ekvator', ttl: 1800 },
@@ -37,6 +39,8 @@ const ROUTES = {
 /** Сторінки важать до мегабайта, а сайту потрібні лише заголовки новин або розмітка подій. */
 const pick = (t, re) => (t.match(re)?.[1] || '').replace(/\s+/g, ' ').trim();
 const TRIM = {
+  // З усієї країни лишаємо Полтаву; total показує, що звіт справжній: без жодної тривоги в країні він не буває.
+  alarm: t => { const l = JSON.parse(t); return JSON.stringify({ total: l.length, list: l.filter(r => /Полтав/.test(r.regionName)) }); },
   // Перший рядок — скільки сторінок у розділі, далі рядок на товар: посилання, назва, ціна, стара ціна, одиниця, бренд, фото, 1 — немає в наявності.
   atb: t => [`#pages\t${Math.max(1, ...[...t.matchAll(/[?&;]page=(\d+)/g)].map(m => +m[1]))}`, ...t.split('<article').slice(1).map(a => [pick(a, /catalog-item__title[\s\S]*?href="([^"]+)"/), pick(a, /catalog-item__title[\s\S]*?<a[^>]*>([^<]*)/), pick(a, /value="([\d.]+)" class="product-price__top/),
     pick(a, /value="([\d.]+)" class="product-price__bottom/), pick(a, /product-price__unit">([^<]*)/), pick(a, /data-brand="([^"]*)/), pick(a, /<img src="([^"]+)" class="catalog-item__img/), a.includes('catalog-item--not-available') ? 1 : 0].join('\t'))].join('\n'),
@@ -73,7 +77,7 @@ export default {
     try {
       const r = await fetch(route.url(id, page, branch)
 , {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk', ...(route.cookie && { Cookie: route.cookie(branch) }), ...(route.key && { Authorization: `Bearer ${env[route.key]}` }) }, signal
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RitmWeb/1.0)', Accept: '*/*', 'Accept-Language': 'uk', ...(route.cookie && { Cookie: route.cookie(branch) }), ...(route.key && { Authorization: `${route.scheme ?? 'Bearer '}${env[route.key].trim()}` }) }, signal
 : AbortSignal.timeout(25000)
       });
       if (!r.ok) return fail(502, 'Джерело відповіло ' + r.status);

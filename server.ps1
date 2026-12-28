@@ -16,6 +16,7 @@ $handler = {
   $atb = @(442, 310, 960, 630)
   $api = @{
     'light' = 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo'
+    'alarm' = 'https://api.ukrainealarm.com/api/v3/alerts'
     'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
     'cinema' = 'https://multiplex.ua/cinema/poltava/ekvator'; 'shelters' = 'https://online.poltava.ua/map/near'
     'news/kolo' = 'https://kolo.news/rss'; 'news/hvylia' = 'https://poltavawave.com.ua/feed/'; 'news/hvylia-foto' = 'https://poltavawave.com.ua/rss/'; 'news/0532' =
@@ -60,6 +61,13 @@ $handler = {
         if (-not $key) { $res.StatusCode = 503; return }
         $rq.Headers['Authorization'] = "Bearer $key"
       }
+      if ($name -eq 'alarm') {
+        # Also in .dev.vars: UKRAINEALARM_KEY=... Without it the site uses alerts.in.ua.
+        $vars = Join-Path $root '.dev.vars'; $key = ''
+        if ((Test-Path -LiteralPath $vars) -and [IO.File]::ReadAllText($vars) -match '(?m)^\s*UKRAINEALARM_KEY\s*=\s*"?([\w:-]+)') { $key = $Matches[1] }
+        if (-not $key) { $res.StatusCode = 503; return }
+        $rq.Headers['Authorization'] = $key
+      }
       $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
       try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }
       if ($name -eq 'news/hvylia') {
@@ -78,6 +86,7 @@ $handler = {
 
       }
       if ($name -eq 'light') { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddSeconds(55) } }
+      if ($name -eq 'alarm') { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddSeconds(61) } }
       if ($goods) { $cache[$slot] =
  @{ bytes = $bytes; until = [DateTime]::UtcNow.AddMinutes(60) } }
       if ($name.StartsWith('news/')) { $cache[$name] = @{ bytes = $bytes; until = [DateTime]::UtcNow.AddSeconds(30) } }
