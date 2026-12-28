@@ -1,4 +1,4 @@
-﻿# Збирає сторінки розділів (tsiny, afisha, svitlo, transport) з index.html, щоб їх знаходили пошуковики.
+﻿# Збирає сторінки розділів (tsiny, afisha, svitlo, transport, novyny, ukryttia) з index.html, щоб їх знаходили пошуковики.
 # Змінили index.html або тексти нижче — запустіть: powershell -ExecutionPolicy Bypass -File pages.ps1
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -26,15 +26,35 @@ $pages = @(
 <p>Дивіться також: <a href="tsiny.html">ціни на продукти</a>, <a href="transport.html">транспорт на мапі</a>, <a href="svitlo.html">графік світла</a>.</p>
 '@ },
   @{ id = 'svitlo'; h1 = 'Світло'
-    title = 'Графік відключень світла в Полтаві за чергами — Ритм'
+    title = 'Графік відключень світла в Полтаві на сьогодні й завтра — Ритм'
     text = 'Графік відключень світла в Полтаві на сьогодні й завтра за чергами: таймер до вимкнення, пошук черги за адресою, зміни графіка та статистика.'
     about = @'
 <h2>Коли в Полтаві вимкнуть світло</h2>
+<div id="today"></div>
 <p>Оберіть свою чергу, від 1.1 до 6.2, і побачите графік на сьогодні та завтра й відлік до наступного перемикання. Не знаєте черги — знайдіть її за адресою.</p>
 <p>Можна додати кілька місць, наприклад дім і роботу, і порівняти, коли світло є і там, і там. Зміни графіка показано простими словами, а статистика рахує години без світла за 7, 14 або 30 днів.</p>
 <p>Нагадування перед вимкненням, зміни графіка й тривоги надсилає <a href="https://t.me/ritm_pl_bot" target="_blank" rel="noopener">бот у Telegram</a>, навіть коли сайт закрито.</p>
 <p>Дані надходять від «Лапки Світла» та Полтаваобленерго. Портал неофіційний: у разі аварії вимкнення можуть не збігатися з графіком.</p>
 <p>Дивіться також: <a href="zastosunok.html">застосунок для Android</a>, <a href="tsiny.html">ціни на продукти</a>, <a href="afisha.html">афіша Полтави</a>, <a href="transport.html">транспорт на мапі</a>.</p>
+'@ },
+  @{ id = 'novyny'; h1 = 'Новини Полтави'
+    title = 'Новини Полтави сьогодні: стрічка місцевих видань — Ритм'
+    text = 'Новини Полтави й області на сьогодні в одній стрічці: «Коло», «Полтавська хвиля» та 0532.ua. Теми, пошук за заголовками, посилання на повні тексти.'
+    about = @'
+<h2>Що нового в Полтаві</h2>
+<p>Стрічка збирає заголовки трьох полтавських видань: «Коло», «Полтавська хвиля» та 0532.ua. Нові матеріали стоять першими, біля кожного вказано джерело й час.</p>
+<p>Новини можна відфільтрувати за темою або знайти за словом у заголовку. Повний текст відкривається на сайті видання: портал його не копіює.</p>
+<p>Дивіться також: <a href="svitlo.html">графік світла</a>, <a href="afisha.html">афіша Полтави</a>, <a href="tsiny.html">ціни на продукти</a>, <a href="ukryttia.html">мапа укриттів</a>.</p>
+'@ },
+  @{ id = 'ukryttia'; h1 = 'Укриття'
+    title = 'Укриття Полтави на мапі: найближче до вас — Ритм'
+    text = 'Мапа укриттів Полтави за реєстром ДСНС: знайдіть найближче за своїм місцем, перегляньте адреси, доступність і пункти незламності.'
+    about = @'
+<h2>Де найближче укриття в Полтаві</h2>
+<p>Натисніть «Де я?», і мапа покаже найближчі укриття та відстань до них. Кольором позначено, які відчинені постійно, які мають обмежений доступ, а які не готові.</p>
+<p>Окремо на мапі є пункти незламності. Дані взято з реєстру ДСНС на порталі «Полтава Цифрова»; у житті доступ може відрізнятися, тож перевірте свої укриття заздалегідь.</p>
+<p>Про початок і відбій тривоги повідомляє <a href="https://t.me/ritm_pl_bot" target="_blank" rel="noopener">бот у Telegram</a>. Він може запізнитися, тому завжди зважайте на сирени.</p>
+<p>Дивіться також: <a href="svitlo.html">графік світла</a>, <a href="novyny.html">новини Полтави</a>, <a href="transport.html">транспорт на мапі</a>.</p>
 '@ },
   @{ id = 'transport'; h1 = 'Транспорт'
     title = 'Транспорт Полтави онлайн: тролейбуси й автобуси на мапі — Ритм'
@@ -61,8 +81,13 @@ foreach ($p in $pages) {
   $h = Set-Part $h '<meta name="description" content="[^"]*">' "<meta name=`"description`" content=`"$($p.text)`">"
   $h = Set-Part $h '<meta property="og:title" content="[^"]*">' "<meta property=`"og:title`" content=`"$($p.title)`">"
   $h = Set-Part $h '<meta property="og:description" content="[^"]*">' "<meta property=`"og:description`" content=`"$($p.text)`">"
-  $h = Set-Part $h '<div id="crumb"></div>' "<div id=`"crumb`"><h1>$($p.h1)</h1></div>"
-  $h = Set-Part $h '<main id="view"></main>' "<main id=`"view`"></main>`n<section id=`"about`" class=`"card`">`n$about`n</section>"
+  $h = Set-Part $h '<div id="crumb"><h1 class="vh">[^<]*</h1></div>' "<div id=`"crumb`"><h1>$($p.h1)</h1></div>"
+  $h = Set-Part $h '<section id="about" class="card">[\s\S]*?</section>' "<section id=`"about`" class=`"card`">`n$about`n</section>"
+  $url = "https://ritm-poltava.pages.dev/$($p.id).html"
+  $h = Set-Part $h '<meta property="og:url" content="[^"]*">' "<meta property=`"og:url`" content=`"$url`">"
+  $h = Set-Part $h '<link rel="canonical" href="[^"]*">' "<link rel=`"canonical`" href=`"$url`">"
+  $ld = '{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ритм","item":"https://ritm-poltava.pages.dev/"},{"@type":"ListItem","position":2,"name":"' + $p.h1 + '","item":"' + $url + '"}]}'
+  $h = Set-Part $h '<script type="application/ld\+json">[^<]*</script>' "<script type=`"application/ld+json`">$ld</script>"
   [IO.File]::WriteAllText((Join-Path $PSScriptRoot "$($p.id).html"), $h, $utf8)
   Write-Host "$($p.id).html"
 }

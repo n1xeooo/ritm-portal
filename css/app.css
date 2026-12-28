@@ -75,7 +75,7 @@ hr { border: 0; border-top: 1px solid rgba(var(--ink), .1); margin: 12px 0 }
 .botline { margin-top: 14px } @media (max-width: 719px) { #tg { display: none } } @media (min-width: 720px) { .wide.botline { display: none } #tg { margin-left: auto } #wx:not([hidden]) + #tg { margin-left: 0 } #tg ~ #mode { margin-left: 0 !important } }
 @media (max-width: 719px) { .card.useful { display: none } } @media (min-width: 720px) { .wide.useful-phone { display: none } }
 .donate { display: inline-flex; width: auto; margin-top: 18px } .donate-note { display: block; margin-top: 8px; max-width: 46ch }
-#about { max-width: 1240px; margin: 32px auto 0 } #about[hidden] { display: none } #about p { max-width: 75ch; color: var(--sub) }
+#about { max-width: 1240px; margin: 32px auto 0 } #about[hidden] { display: none } #about p { max-width: 75ch; color: var(--sub) } #today h3 { font-size: 17px; margin: 14px 0 6px } #today ul { list-style: none; margin: 0; padding: 0; columns: 300px; column-gap: 28px } #today li { break-inside: avoid; padding: 4px 0; font-size: 15px; color: var(--sub) } #today li b { color: var(--text) }
 #foot { margin-top: 48px; padding: 28px 0 12px; border-top: 1px solid var(--rim); color: var(--sub); font-size: 14px; display: grid; gap: 20px } #foot p { max-width: 46ch; margin-top: 10px } #foot .brand { color: var(--text) } #foot nav { display: grid; align-content: start; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 20px } #foot nav a { padding: 8px 0; color: var(--sub); text-decoration: none }
 
 .col { display: flex; flex-direction: column; gap: 14px; min-width: 0 }

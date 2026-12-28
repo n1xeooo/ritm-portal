@@ -3,12 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Графік відключень світла в Полтаві за чергами — Ритм</title>
+<title>Графік відключень світла в Полтаві на сьогодні й завтра — Ритм</title>
 <meta name="description" content="Графік відключень світла в Полтаві на сьогодні й завтра за чергами: таймер до вимкнення, пошук черги за адресою, зміни графіка та статистика.">
 <meta name="theme-color" content="#000000">
 <meta name="mitgo-verification" content="d2256d44-1b47-4705-88cb-1204b75224c5" />
-<meta property="og:title" content="Графік відключень світла в Полтаві за чергами — Ритм">
+<meta property="og:title" content="Графік відключень світла в Полтаві на сьогодні й завтра — Ритм">
 <meta property="og:description" content="Графік відключень світла в Полтаві на сьогодні й завтра за чергами: таймер до вимкнення, пошук черги за адресою, зміни графіка та статистика.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ритм">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:url" content="https://ritm-poltava.pages.dev/svitlo.html">
+<meta property="og:image" content="https://ritm-poltava.pages.dev/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://ritm-poltava.pages.dev/svitlo.html">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ритм","item":"https://ritm-poltava.pages.dev/"},{"@type":"ListItem","position":2,"name":"Світло","item":"https://ritm-poltava.pages.dev/svitlo.html"}]}</script>
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -47,6 +57,7 @@
 <main id="view"></main>
 <section id="about" class="card">
 <h2>Коли в Полтаві вимкнуть світло</h2>
+<div id="today"></div>
 <p>Оберіть свою чергу, від 1.1 до 6.2, і побачите графік на сьогодні та завтра й відлік до наступного перемикання. Не знаєте черги — знайдіть її за адресою.</p>
 <p>Можна додати кілька місць, наприклад дім і роботу, і порівняти, коли світло є і там, і там. Зміни графіка показано простими словами, а статистика рахує години без світла за 7, 14 або 30 днів.</p>
 <p>Нагадування перед вимкненням, зміни графіка й тривоги надсилає <a href="https://t.me/ritm_pl_bot" target="_blank" rel="noopener">бот у Telegram</a>, навіть коли сайт закрито.</p>
@@ -57,7 +68,7 @@
   <div><a class="brand" href="#/"><img src="img/icon.svg" alt="" width="30" height="30"><b>Ритм</b></a><p>Неофіційний некомерційний портал Полтави. Під час тривоги зважайте на сирени та офіційні сигнали.</p>
     <address><b>Зв'язок</b><a href="https://t.me/n1xeooo" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 3 11.500l6 2 2 6 3.500-4.500 4.500 3.500zM9 13.500 21 4"/></svg>Telegram: @n1xeooo</a><a href="mailto:nixeoj@gmail.com"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>nixeoj@gmail.com</a></address>
     <a class="btn soft donate" href="https://send.monobank.ua/jar/4Xp7uqWtA1" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 4.500 12.500a4.600 4.600 0 0 1 6.500-6.500l1 1 1-1a4.600 4.600 0 0 1 6.500 6.500z"/></svg>Підтримати проєкт</a><small class="donate-note">Добровільний внесок на розвиток порталу. Банка monobank, відкриється в новій вкладці.</small></div>
-  <nav aria-label="Додаткові посилання"><a href="tsiny.html">Ціни на продукти</a><a href="svitlo.html">Світло</a><a href="#/svitlo/statystyka">Статистика світла</a><a href="transport.html">Транспорт</a><a href="#/ukryttia">Укриття</a><a href="#/misto">Про Полтаву</a><a href="afisha.html">Афіша й кіно</a><a href="#/ihry">Ігри</a><a href="#/tablo">Табло на екран</a><a href="#/zastosunok">Застосунок</a><a href="#/dopomoha">Допомога</a><a href="#/nal/pro">Джерела й приватність</a><a href="https://github.com/n1xeooo/ritm-portal" target="_blank" rel="noopener">GitHub</a></nav>
+  <nav aria-label="Додаткові посилання"><a href="novyny.html">Новини Полтави</a><a href="tsiny.html">Ціни на продукти</a><a href="svitlo.html">Світло</a><a href="#/svitlo/statystyka">Статистика світла</a><a href="transport.html">Транспорт</a><a href="ukryttia.html">Укриття</a><a href="#/misto">Про Полтаву</a><a href="afisha.html">Афіша й кіно</a><a href="#/ihry">Ігри</a><a href="#/tablo">Табло на екран</a><a href="zastosunok.html">Застосунок</a><a href="#/dopomoha">Допомога</a><a href="#/nal/pro">Джерела й приватність</a><a href="https://github.com/n1xeooo/ritm-portal" target="_blank" rel="noopener">GitHub</a></nav>
 </footer>
 <nav id="tabs" aria-label="Розділи">
   <a href="#/"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-5H9v5H4z"/></svg>Головна</a>

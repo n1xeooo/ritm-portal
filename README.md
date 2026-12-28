@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File server.ps1
 | Файл | Що всередині |
 |---|---|
 | `index.html`, `css/app.css` | каркас сторінки й вигляд |
-| `tsiny.html`, `afisha.html`, `svitlo.html`, `transport.html` | сторінки розділів для пошуковиків; збирає `pages.ps1` з `index.html` |
+| `tsiny.html`, `afisha.html`, `svitlo.html`, `transport.html`, `novyny.html`, `ukryttia.html` | сторінки розділів для пошуковиків; збирає `pages.ps1` з `index.html` |
 | `js/app.js` | екрани, налаштування, сповіщення |
 | `js/portal.js` | новини, афіша, довідник, статистика, застосунок, допомога |
 | `js/prices.js` | порівняння цін: розділи, фасовки, збіг товарів |

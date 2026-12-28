@@ -5,8 +5,8 @@ export const GROUPS = [
   ['cafe', 'Кафе й кав\'ярні'], ['restaurant', 'Ресторани'], ['fast_food', 'Швидка їжа'], ['bar', 'Бари й паби'], ['sweet', 'Пекарні й солодке'],
   ['fun', 'Розваги'], ['museum', 'Музеї, театри, пам\'ятки'], ['park', 'Парки']
 ];
-const NAMES = Object.fromEntries(GROUPS), ONE = { cafe: 'Кафе', restaurant: 'Ресторан', fast_food: 'Швидка їжа', bar: 'Бар', sweet: 'Пекарня, солодке', fun: 'Розваги', museum: 'Культура', park: 'Парк' };
-const CUISINE = { pizza: 'піца', coffee_shop: 'кава', coffee: 'кава', sushi: 'суші', japanese: 'японська', ukrainian: 'українська', burger: 'бургери', italian: 'італійська', georgian: 'грузинська', kebab: 'кебаб', shawarma: 'шаурма', chicken: 'курка', asian: 'азійська', chinese: 'китайська', regional: 'місцева кухня', international: 'різні кухні', european: 'європейська', ice_cream: 'морозиво', cake: 'торти', dessert: 'десерти', pastry: 'випічка', bakery: 'випічка', steak_house: 'стейки', barbecue: 'гриль', bbq: 'гриль', grill: 'гриль', seafood: 'риба й морепродукти', fish: 'риба', tea: 'чай', sandwich: 'сендвічі', american: 'американська', turkish: 'турецька', breakfast: 'сніданки', noodle: 'локшина', hot_dog: 'хот-доги', beer: 'пиво', wine: 'вино', donut: 'пончики', crepe: 'млинці', pancake: 'млинці', vegetarian: 'вегетаріанська', mexican: 'мексиканська', french: 'французька', czech: 'чеська', german: 'німецька', korean: 'корейська', caucasian: 'кавказька', local: 'місцева кухня', friture: 'смажене', pasta: 'паста', salad: 'салати', soup: 'супи' };
+export const NAMES = Object.fromEntries(GROUPS), ONE = { cafe: 'Кафе', restaurant: 'Ресторан', fast_food: 'Швидка їжа', bar: 'Бар', sweet: 'Пекарня, солодке', fun: 'Розваги', museum: 'Культура', park: 'Парк' };
+export const CUISINE = { pizza: 'піца', coffee_shop: 'кава', coffee: 'кава', sushi: 'суші', japanese: 'японська', ukrainian: 'українська', burger: 'бургери', italian: 'італійська', georgian: 'грузинська', kebab: 'кебаб', shawarma: 'шаурма', chicken: 'курка', asian: 'азійська', chinese: 'китайська', regional: 'місцева кухня', international: 'різні кухні', european: 'європейська', ice_cream: 'морозиво', cake: 'торти', dessert: 'десерти', pastry: 'випічка', bakery: 'випічка', steak_house: 'стейки', barbecue: 'гриль', bbq: 'гриль', grill: 'гриль', seafood: 'риба й морепродукти', fish: 'риба', tea: 'чай', sandwich: 'сендвічі', american: 'американська', turkish: 'турецька', breakfast: 'сніданки', noodle: 'локшина', hot_dog: 'хот-доги', beer: 'пиво', wine: 'вино', donut: 'пончики', crepe: 'млинці', pancake: 'млинці', vegetarian: 'вегетаріанська', mexican: 'мексиканська', french: 'французька', czech: 'чеська', german: 'німецька', korean: 'корейська', caucasian: 'кавказька', local: 'місцева кухня', friture: 'смажене', pasta: 'паста', salad: 'салати', soup: 'супи' };
 const DAY = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 /** true / false — відчинено чи ні; null — годин немає або їх не вдалося розібрати. */
 export function isOpen(text, t = kyiv()) {
@@ -27,8 +27,8 @@ export function isOpen(text, t = kyiv()) {
   return (week[today] || []).some(([a, b]) => now >= a && now < b) || (week[y] || []).some(([a, b]) => now + 1440 < b && now + 1440 >= a);
 }
 /** Шукаємо назву саме біля цієї точки: відкриється картка закладу з фото й відгуками, а не просто координати. */
-const gmaps = p => `https://www.google.com/maps/search/${encodeURIComponent(p.n.replace(/["«»/]/g, ' ').replace(/\s+/g, ' ').trim())}/@${p.la},${p.lo},18z?hl=uk`;
-const km = (a, b) => { const r = Math.PI / 180, x = (b.lo - a.lo) * r * Math.cos((a.la + b.la) / 2 * r), y = (b.la - a.la) * r; return Math.hypot(x, y) * 6371; };
+export const gmaps = p => `https://www.google.com/maps/search/${encodeURIComponent(p.n.replace(/["«»/]/g, ' ').replace(/\s+/g, ' ').trim())}/@${p.la},${p.lo},18z?hl=uk`;
+export const km = (a, b) => { const r = Math.PI / 180, x = (b.lo - a.lo) * r * Math.cos((a.la + b.la) / 2 * r), y = (b.la - a.la) * r; return Math.hypot(x, y) * 6371; };
 
 export function createVenues({ D, esc, ic, card, openText, paint, toast }) {
   let group = 'cafe', q = '', open = false, me = null, busy = false, shown = 24;

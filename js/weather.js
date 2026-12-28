@@ -3,7 +3,7 @@ import { kyiv } from './data.js';
 
 const ICONS = { Ясно: 'sun', Малохмарно: 'sun', Туман: 'fog', Мряка: 'rain', Дощ: 'rain', Злива: 'rain', Сніг: 'snow', Снігопад: 'snow', Гроза: 'storm' };
 export const skyIcon = (text, night) => { const i = ICONS[text] || 'cloud'; return night && i === 'sun' ? 'moon' : i; };
-const WINDS = ['північний', 'північно-східний', 'східний', 'південно-східний', 'південний', 'південно-західний', 'західний', 'північно-західний'];
+export const WINDS = ['північний', 'північно-східний', 'східний', 'південно-східний', 'південний', 'південно-західний', 'західний', 'північно-західний'];
 const deg = n => `${String(n).replace('-', '−')}°`;
 const one = n => String(Math.round(n * 10) / 10).replace('.', ',');
 

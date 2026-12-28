@@ -10,7 +10,7 @@ export const SHOPS = [['silpo', 'Сільпо', 'https://silpo.ua'], ['atb', 'А
 const shopName = Object.fromEntries(SHOPS.map(s => [s[0], s[1]]));
 const HOUR = 3600e3;
 /** unit — у чому порівнюємо; yes/no — які товари з розділу магазину беремо; max — найбільша фасовка для «найдешевше». */
-const CATS = {
+export const CATS = {
   moloko: { name: 'Молоко', unit: 'л', silpo: 'moloko-253', atb: '398-moloko', metro: 'milk-metro', yes: /молоко/, no: /продукт|молоковмисн|згущ|сух|напи|какао|кокос|мигдал|вивс|рослин|соев|коктейл|сир|рисов|смак|полуниц|банан|шокол/ },
   yaitsia: { name: 'Яйця', unit: '10 шт', silpo: 'kuriachi-iaitsia-4977', atb: '381-yaytsya-kuryachi-perepelini', metro: 'chicken-eggs-metro', yes: /яйц/, no: /перепел|варен|очищ|чищен/, max: 3 },
   khlib: { name: 'Хліб', unit: 'кг', silpo: 'khlib-5139', atb: '331-khlib', metro: 'bakery-products-metro', yes: /хлиб|батон/, no: /хлибц|крихт|квас/ },
@@ -31,14 +31,14 @@ const CATS = {
   voda: { name: 'Вода', unit: 'л', silpo: 'voda-5087', atb: '367-voda', metro: 'mineral-water-metro', yes: /вода/, no: /сик|смак|солодк|лимон/, max: 10 }
 };
 /** Розділи, де «найдешевше» має сенс лише в межах виду: філе з філе, картопля з картоплею. */
-const KINDS = Object.fromEntries(Object.entries({
+export const KINDS = Object.fromEntries(Object.entries({
   kurka: [['Філе', /филе(?! стег)/], ['Стегно', /стегн/], ['Гомілка', /гомилк/], ['Крило', /крил/], ['Тушка', /тушка/]],
   ovochi: [['Картопля', /картопл/], ['Морква', /морк/], ['Цибуля', /цибуля(?! (зелен|порей))/], ['Капуста', /капуста( молода)?( билокач|$| \d)/], ['Буряк', /буряк/], ['Огірки', /огир/], ['Помідори', /томат|помидор/]],
   frukty: [['Яблука', /яблук/], ['Банани', /банан/], ['Апельсини', /апельсин/], ['Мандарини', /мандарин/], ['Лимони', /лимон/], ['Груші', /груш/]]
 }).map(([cat, l]) => [cat, l.map(([name, only]) => ({ cat, name, n: 1, text: '1 кг', only }))]));
 const DONE = /асорти|набир|маринад|маринов|копчен|солон|квашен|варен|фарш|сушен/;
 /** Набір покупок: розділ, скільки базових одиниць, уточнення. */
-const BASKET = [
+export const BASKET = [
   ['moloko', 'Молоко', 1, '1 л'], ['yaitsia', 'Яйця', 1, '10 шт'], ['khlib', 'Хліб', .5, '500 г'], ['maslo', 'Масло', .2, '200 г'], ['smetana', 'Сметана', .3, '300 г'], ['krupy', 'Гречка', 1, '1 кг'], ['rys', 'Рис', 1, '1 кг'],
   ['makarony', 'Макарони', .5, '500 г'], ['oliia', 'Олія', 1, '1 л'], ['tsukor', 'Цукор', 1, '1 кг'], ['boroshno', 'Борошно', 1, '1 кг'], ['kurka', 'Філе куряче', 1, '1 кг', /филе/], ['ovochi', 'Картопля', 1, '1 кг', /картопл/], ['ovochi', 'Морква', 1, '1 кг', /морк/], ['ovochi', 'Цибуля', 1, '1 кг', /цибул/], ['syr', 'Твердий сир', .2, '200 г']
 ].map(([cat, name, n, text, only]) => ({ id: name, cat, name, n, text, only }));
@@ -70,7 +70,7 @@ function merge(lists) {
   return [...by.values()];
 }
 /** Усі сторінки: перша каже, скільки їх, решту беремо по три одночасно. first — показати початок, gap — якоїсь сторінки так і не дочекалися. */
-async function loadPages(name, path, first, gap) {
+export async function loadPages(name, path, first, gap) {
   const page = async (b, n) => { const t = await text(`${path}&branch=${b}&page=${n}&v=3`); return [READ[name](t), PAGES[name](t) || 1]; };
   const twice = (b, n) => page(b, n).catch(() => page(b, n));
   const branches = BRANCHES[name] || [0], starts = await Promise.allSettled(branches.map(b => twice(b, 1)));
@@ -108,7 +108,7 @@ function keyOf(p) {
   return [brand.join(' '), p.amount.toFixed(2), fat, [...new Set(words)].sort().join(' ')].join('|');
 }
 /** Для довільного товару одиницю беремо з фасовки: літри, кілограми або штуки. */
-function unitOf(p) {
+export function unitOf(p) {
   if (p.kilo) return 'кг';
   // «2-5кг» на підгузках — вага дитини, а не товару.
   if (/\d\s*[-–]\s*\d+\s*кг|\d\+?\s*кг\s*\d+\s*шт/i.test(p.title)) return 'шт';
@@ -116,11 +116,11 @@ function unitOf(p) {
   return m ? (m[1] === 'мл' || m[1] === 'л' ? 'л' : 'кг') : 'шт';
 }
 /** Розділ показуємо цілком, а other — товар іншого виду (згущене серед молока): у порівняння не йде. В АТБ розділи спільні, тож чуже відкидаємо. */
-function refine(c, name, out) {
+export function refine(c, name, out) {
   const def = CATS[c];
   return out.flatMap(p => { const t = normalize(p.title), named = !def.yes || def.yes.test(t); return named || name !== 'atb' ? { ...priced(p, name, def), other: !named || !!def.no?.test(t) } : []; });
 }
-function priced(p, name, def) {
+export function priced(p, name, def) {
     const one = p.kilo ? 1 : def.unit === 'шт' ? 1 : (p.size && amountOf(p.size, def.unit, def.dense)) || amountOf(p.title, def.unit, def.dense);
     // METRO продає й упаковками: «0,75л 6шт» — ціна за всі шість; якщо «6х0,75л», множник уже врахований.
     const packed = p.bundle > 1 && !p.kilo && def.unit !== '10 шт' && !/\d\s*[xх×*]\s*\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л)|\d\s*(?:кг|г|мл|л)\s*[xх×*]\s*\d/i.test(p.title);
@@ -128,8 +128,8 @@ function priced(p, name, def) {
     return { ...x, key: keyOf(x) };
 }
 /** Товар для порівняння: в наявності, звичайної фасовки, саме того виду. */
-const usable = (p, max = 5) => p.per && !p.gone && !p.other && p.amount <= max;
-const ofKind = (p, only, raw) => { const t = normalize(p.title); return only.test(t) && !(raw && DONE.test(t)); };
+export const usable = (p, max = 5) => p.per && !p.gone && !p.other && p.amount <= max;
+export const ofKind = (p, only, raw) => { const t = normalize(p.title); return only.test(t) && !(raw && DONE.test(t)); };
 export const CAT_IDS = Object.keys(CATS);
 /** Для історії цін (збирає сервер): найнижча ціна за одиницю в мережі; розділи з видами — окремо за кожним видом. */
 export async function cheapest(c, name) {

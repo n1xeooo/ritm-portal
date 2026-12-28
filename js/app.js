@@ -634,7 +634,7 @@ function paint() {
     const to = el.hash.slice(2), on = to === sc.nav || (to === 'menu' && !!el.closest('#tabs') && !IN_TABS.includes(sc.nav));
     if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   }
-  const own = PAGE.route && route === PAGE.route;
+  const own = route === PAGE.route;
   if ($('#about')) $('#about').hidden = !own;
   document.title = own ? PAGE.title : sc.title ? `${sc.title} — Ритм` : 'Ритм — портал Полтави: новини, ціни, афіша, світло';
   if (sc.html) put($('#view'), sc.html());
