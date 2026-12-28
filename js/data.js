@@ -178,13 +178,15 @@ export function parseAlerts(body) {
   };
 }
 const TYPES = { AIR: 0, ARTILLERY: 1, URBAN_FIGHTS: 2, CHEMICAL: 3, NUCLEAR: 5 };
+/** Номери області, району й громади в ukrainealarm.com. Тривога району лежить і всередині записів його громад, тож дивимося на номер самої тривоги. */
+const ALARM_PLACES = { 19: 'Полтавська область', 109: 'Полтавський район', 1060: 'м. Полтава та Полтавська територіальна громада' };
 /** Відповідь ukrainealarm.com у тому самому вигляді, що й parseAlerts; null — відповідь не схожа на звіт. */
 export function parseAlarm(text) {
   const o = json(text), list = Array.isArray(o) ? o : o?.list, total = Array.isArray(o) ? o.length : o?.total;
   // Десь у країні тривога є завжди. Порожній звіт — радше збій, і «тривоги немає» з нього не випливає.
   if (!Array.isArray(list) || !(total > 0)) return null;
-  const hits = list.filter(r => isPoltava(r.regionName || '')).flatMap(r => (r.activeAlerts || [])
-    .filter(a => a.type !== 'INFO' && (!a.regionId || a.regionId === r.regionId)).map(a => ({ place: r.regionName.trim(), a })));
+  const placeOf = (r, a) => ALARM_PLACES[a.regionId] || ((!a.regionId || a.regionId === r.regionId) && isPoltava(r.regionName || '') ? r.regionName.trim() : '');
+  const hits = list.flatMap(r => (r.activeAlerts || []).filter(a => a.type !== 'INFO').map(a => ({ place: placeOf(r, a), a }))).filter(h => h.place);
   if (!hits.length) return { active: false };
   const near = Math.min(...hits.map(h => rank(h.place))), all = hits.filter(h => rank(h.place) === near);
   const { place, a } = all.sort((x, y) => (TYPES[x.a.type] ?? 9) - (TYPES[y.a.type] ?? 9))[0];

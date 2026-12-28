@@ -40,7 +40,7 @@ const ROUTES = {
 const pick = (t, re) => (t.match(re)?.[1] || '').replace(/\s+/g, ' ').trim();
 const TRIM = {
   // З усієї країни лишаємо Полтаву; total показує, що звіт справжній: без жодної тривоги в країні він не буває.
-  alarm: t => { const l = JSON.parse(t); return JSON.stringify({ total: l.length, list: l.filter(r => /Полтав/.test(r.regionName)) }); },
+  alarm: t => { const l = JSON.parse(t); return JSON.stringify({ total: l.length, list: l.filter(r => /Полтав/.test(r.regionName) || r.activeAlerts?.some(a => /^(19|109|1060)$/.test(a.regionId))) }); },
   // Перший рядок — скільки сторінок у розділі, далі рядок на товар: посилання, назва, ціна, стара ціна, одиниця, бренд, фото, 1 — немає в наявності.
   atb: t => [`#pages\t${Math.max(1, ...[...t.matchAll(/[?&;]page=(\d+)/g)].map(m => +m[1]))}`, ...t.split('<article').slice(1).map(a => [pick(a, /catalog-item__title[\s\S]*?href="([^"]+)"/), pick(a, /catalog-item__title[\s\S]*?<a[^>]*>([^<]*)/), pick(a, /value="([\d.]+)" class="product-price__top/),
     pick(a, /value="([\d.]+)" class="product-price__bottom/), pick(a, /product-price__unit">([^<]*)/), pick(a, /data-brand="([^"]*)/), pick(a, /<img src="([^"]+)" class="catalog-item__img/), a.includes('catalog-item--not-available') ? 1 : 0].join('\t'))].join('\n'),
