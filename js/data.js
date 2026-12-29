@@ -216,10 +216,20 @@ const NATION = ['більшості областей', 'більшості ре�
   'всіх регіонах', 'усіх регіонах', 'всій країні', 'усій країні', 'по всій території'];
 const has = (t, list) => list.some(x => t.includes(x));
 const HOUR = 3600e3;
+const poltava = t => t.includes('полтав');
+/** В одному дописі буває «у більшості регіонів — графіки» й «у Києві — аварійні», тож дивимось, про кого саме та фраза, де названо аварійні. Те саме правило в застосунку: GridStatus.levelOf. */
 export function gridLevel(text) {
-  const t = text.toLowerCase(), em = t.includes('аварійн');
-  if (em && has(t, ['скасов', 'припин', 'завершен', 'не застосов'])) return 'ok';
-  if (em) return t.includes('полтав') || has(t, NATION) ? 'emergency' : 'unknown';
+  const t = text.toLowerCase(); if (!t.includes('аварійн')) return calmLevel(t);
+  const all = t.split(/[.!?\n]+/).filter(s => s.trim()), rest = all.filter(s => !s.includes('аварійн')).join('. ');
+  // Фраза без назв місць — про те саме, що й увесь допис.
+  const ours = all.filter(s => s.includes('аварійн') && (poltava(s) || has(s, NATION) || (!has(s, REGIONS) && (poltava(t) || (has(t, NATION) && !has(t, REGIONS))))));
+  if (ours.some(s => has(s, ['скасов', 'припин', 'завершен', 'не застосов']))) return 'ok';
+  if (ours.length) return 'emergency';
+  // Аварійні в інших: про Полтаву судимо лише з решти тексту.
+  const l = poltava(rest) || has(rest, NATION) || !has(rest, REGIONS) ? calmLevel(rest) : 'unknown';
+  return l === 'schedules' || l === 'ok' ? l : 'unknown';
+}
+function calmLevel(t) {
   if ((t.includes('графік') && has(t, ['погодинн', 'відключен'])) || t.includes('обмеження споживання')) return 'schedules';
   if (has(t, ['атак', 'обстріл'])) return 'attack';
   if (has(t, ['не прогнозується', 'не застосов', 'без відключень', 'стабільн'])) return 'ok';
