@@ -7,9 +7,12 @@ const SILPO = ['1edb7330-4b55-6878-a70f-73524574f50b', '1edb7351-8383-658a-a450-
 const silpo = (branch, page) => `https://sf-ecom-api.silpo.ua/v1/uk/branches/${SILPO[branch]}/products?limit=100&offset=${(page - 1) * 100}&deliveryType=SelfPickup`;
 // АТБ, Полтава: вул. Європейська, 28а; вул. Чураївни, 2б; шосе Київське, 84Б; вул. Героїв ОУН, 2/1. Ціни в місті однакові, а набір товарів різний; ці чотири разом мають майже все.
 const ATB = [442, 310, 960, 630];
+/** Скільки секунд лишилося до півночі в Києві. */
+const toMidnight = (now = new Date()) => { const [h, m, s] = now.toLocaleTimeString('en-GB', { timeZone: 'Europe/Kyiv' }).split(':').map(Number); return 86400 - h * 3600 - m * 60 - s; };
 const ROUTES = {
+  // «Лапка» радить питати раз на 5 хвилин: сайт і бот читають спільну копію. Опівночі вона застаріває, бо в ній учорашня дата.
   // Графіки світла; ключ — у секреті LAPKA_API_KEY, до браузера він не потрапляє. Немає ключа — сайт бере графік обленерго.
-  light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: 60, key: 'LAPKA_API_KEY' },
+  light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: () => Math.min(300, toMidnight()), key: 'LAPKA_API_KEY' },
   // Тривоги: офіційний застосунок «Повітряна тривога»; ключ — у секреті UKRAINEALARM_KEY. Джерело дозволяє 1 запит на хвилину. Немає ключа чи відповіді — сайт бере alerts.
   alarm: { url: () => 'https://api.ukrainealarm.com/api/v3/alerts', ttl: 60, key: 'UKRAINEALARM_KEY', scheme: '', trim: 'alarm' },
   alerts: { url: () => 'https://api.alerts.in.ua/v3/alerts/active.md', ttl: 15 },
@@ -82,7 +85,7 @@ export default {
       });
       if (!r.ok) return fail(502, 'Джерело відповіло ' + r.status);
       // Завжди text/plain: чужий HTML не повинен виконатися на нашому домені.
-      const out = new Response((TRIM[route.trim] || (t => t))(await r.text()), { headers: { ...BASE, 'Cache-Control': `public, max-age=${route.ttl}` } });
+      const out = new Response((TRIM[route.trim] || (t => t))(await r.text()), { headers: { ...BASE, 'Cache-Control': `public, max-age=${typeof route.ttl === 'function' ? route.ttl() : route.ttl}` } });
       ctx.waitUntil(cache.put(key, out.clone()));
       return out;
     } catch {

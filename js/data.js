@@ -77,14 +77,17 @@ export function parseLapka(text) {
   };
   return { iso: o.todayDateIso, days: [day('todaySlots'), day('tomorrowSlots')] };
 }
-/** Графік на сьогодні й завтра: спершу «Лапка Світла» (ключ знає лише сервер), не вийшло — сайт обленерго. */
+/** Графік на сьогодні й завтра. Перше джерело обирає власник: «Лапка Світла» (ключ знає лише сервер) або обленерго (тоді /api/light каже off). Друге — запасне. */
 export async function loadLight() {
   const iso = kyiv().iso;
-  try {
-    const r = parseLapka(await api('light', 10000));
-    if (r.iso === iso && r.days[0]) return { source: 'lapka', iso, days: r.days };
-  } catch { /* запасне джерело нижче */ }
+  let off = false;
+  const lapka = async path => {
+    const text = await api(path, 10000); if (json(text).off) { off = true; return null; }
+    const r = parseLapka(text); return r.iso === iso && r.days[0] ? { source: 'lapka', iso, days: r.days } : null;
+  };
+  const first = await lapka('light').catch(() => null); if (first) return first;
   const [a, b] = await Promise.allSettled([loadSchedule(iso), loadSchedule(addDays(iso, 1))]);
+  if (off && !a.value) { const r = await lapka('light?backup=1').catch(() => null); if (r) return r; }
   if (a.status === 'rejected') throw a.reason;
   return { source: 'poe', iso, days: [a.value, b.value || null] };
 }
