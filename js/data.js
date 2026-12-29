@@ -255,8 +255,9 @@ export async function loadGrid() {
   return parseGrid(html);
 }
 const ORDER = ['unknown', 'ok', 'schedules', 'attack', 'emergency'];
-export const gridSummary = (posts, now = Date.now()) => posts.filter(p => now - p.at < 32 * HOUR).map(p => gridLevel(p.text))
-  .reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), 'unknown');
+/** Найтривожніше за 32 години; аварійні — лише доки діють, як і плашка на головній. */
+export const gridSummary = (posts, now = Date.now()) => emergencyNow(posts, now) ? 'emergency' : posts.filter(p => now - p.at < 32 * HOUR).map(p => gridLevel(p.text))
+  .filter(l => l !== 'emergency').reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), 'unknown');
 /** Аварійні діють, доки Укренерго не написало про інше, і не довше 12 годин. */
 export const emergencyNow = (posts, now = Date.now()) => posts.filter(p => now - p.at < 12 * HOUR).sort((a, b) => b.at - a.at)
   .map(p => gridLevel(p.text)).find(l => l !== 'unknown') === 'emergency';
