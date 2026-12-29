@@ -315,7 +315,7 @@ function reportRow() {
 function alertTile() {
   const a = alertNow();
   if (!a) return ['—', D.alerts.error ? 'не вдалося перевірити' : 'перевіряю…', 't-warn'];
-  return a.active ? [esc(a.threat || a.kind), `${a.place}${a.since ? ' · з ' + a.since : ''}`, a.level === 'yellow' ? 't-warn' : 't-danger'] : ['Немає', 'у Полтаві спокійно', 't-ok'];
+  return a.active ? [esc(a.threat || a.kind), `${a.place}${a.since ? ' · з ' + a.since : ''}`, a.level === 'yellow' ? 't-warn' : 't-danger'] : ['Немає', 'У Полтаві спокійно', 't-ok'];
 }
 const online = () => Object.values(D.transport.data || {}).reduce((a, b) => a + b, 0);
 const num = n => n.toFixed(2).replace('.', ',');
@@ -501,7 +501,7 @@ function viewLight() {
   const list = runs(s), on = count(s, '0'), longest = Math.max(0, ...list.filter(r => !r.off).map(r => r.to - r.from));
   const past = isToday ? list.filter(r => r.to <= t.slot) : [], rest = list.filter(r => !past.includes(r));
   const rowOf = (r, i) => { const cur = isToday && r.from <= t.slot && r.to > t.slot; return `<li class="${r.off ? 'off' : 'on'}${cur ? ' cur' : ''}"><i></i><div><b>${slotTime(r.from)}–${slotTime(r.to)}</b><span>${r.off ? 'Світла немає' : 'Світло є'}</span></div><div><small>${dur((r.to - r.from) * 30)}</small>${cur ? '<em>Зараз</em>' : isToday && i === 1 ? '<em class="next">Далі</em>' : ''}</div></li>`; };
-  const summary = card(`<div class="line"><div><h2 class="title">${esc(qName(S.queue))}</h2><small>оновлено ${kyiv(latest(iso).at).hhmm}</small></div><button class="icon box" data-act="share" data-v="${iso}" aria-label="Поділитися графіком">${ic('share')}</button></div>
+  const summary = card(`<div class="line"><div><h2 class="title">${esc(qName(S.queue))}</h2><small>Оновлено ${kyiv(latest(iso).at).hhmm}</small></div><button class="icon box" data-act="share" data-v="${iso}" aria-label="Поділитися графіком">${ic('share')}</button></div>
     ${isToday ? `<p class="nowtag">Зараз ${t.hhmm}</p>` : ''}${bar(s, isToday ? t.sec - t.s : null)}
     <div class="legend"><span class="on">Світло є · ${hours(on)}</span><span class="off">Світла немає · ${hours(SLOTS - on)}</span></div>
     <div class="row chips"><span class="tagc on">${Math.round(on / SLOTS * 100)}% зі світлом</span><span class="tagc">Макс. вікно світла: ${dur(longest * 30)}</span></div>`);
@@ -509,7 +509,7 @@ function viewLight() {
   return hero() + tabs + botLink('narrow botline') + evenColumns([summary, ints, places(t), compare(iso, s, isToday ? t.slot : 0), history(iso), accuracy(), gridCard(), gamesCard(), usefulCard()], 'LRLRLLLRR');
 }
 function places(t) {
-  return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')
+  return card(head('pin', 'Світло в моїх місцях') + (S.places.length ? S.places.map(p => { const a = analyze(p.queue, t); return `<div class="item"><span><b>${esc(p.label)}</b> · ${p.queue}<small>${a ? changeText(a) : 'Графіка немає'}</small></span>${a ? `<span class="pill ${a.off ? 'off' : 'on'}"><i></i>${a.off ? 'Немає' : 'Є'}</span>` : ''}</div>`; }).join('')
     : '<p class="muted">Додайте місця — дім, роботу, батьків — і тут буде видно, де зараз є світло.</p>') + `<button class="btn soft" data-act="addPlace">${ic('plus')}Додати місце</button>`);
 }
 function compare(iso, s, from) {
@@ -521,7 +521,7 @@ function compare(iso, s, from) {
 }
 function history(iso) {
   const list = (S.versions[iso] || []).filter((v, i, a) => v.q[S.queue] && v.q[S.queue] !== a[i - 1]?.q[S.queue]);
-  return card(`${head('refresh', 'Історія змін за день')}<p class="muted">${list.length > 1 ? `Змін, які помітив цей браузер: ${list.length - 1}` : 'Змін на цей день цей браузер не помітив.'}</p>${[...list].reverse().map(v => `<div class="item"><span class="dot"><b>${kyiv(v.at).hhmm}</b></span><small>без світла ${hours(count(v.q[S.queue], '1'))}</small></div>`).join('')}`);
+  return card(`${head('refresh', 'Історія змін за день')}<p class="muted">${list.length > 1 ? `Змін, які помітив цей браузер: ${list.length - 1}` : 'Змін на цей день цей браузер не помітив.'}</p>${[...list].reverse().map(v => `<div class="item"><span class="dot"><b>${kyiv(v.at).hhmm}</b></span><small>Без світла ${hours(count(v.q[S.queue], '1'))}</small></div>`).join('')}`);
 }
 function accuracy() {
   const r = S.reports.filter(x => x.queue === S.queue);
@@ -533,7 +533,7 @@ function viewTransport() {
   const d = D.transport.data;
   if (!d) return card(fail('transport', 'gps.poltava.ua не відповідає.', 'https://gps.poltava.ua/'));
   return `${go('transport/usi', `${ic('pin')}<span>Усі машини на мапі · ${online()}</span>${ic('right')}`, 'wide top')}` + columns([['trol', 'Тролейбуси'], ['bus', 'Автобуси']].map(([t, n]) => card(head('bus', n) + X.ROUTES.filter(r => r.type === t).sort((a, b) => (d[b.id] > 0) - (d[a.id] > 0)).map(r =>
-    go(`transport/${r.id}`, `<b class="num ${t}">${r.num}</b><span>${esc(r.name)}<small>${d[r.id] ? `на лінії: ${d[r.id]}` : 'зараз немає на лінії'}</small></span>${ic('right')}`, `item${d[r.id] ? '' : ' dim'}`)).join(''))));
+    go(`transport/${r.id}`, `<b class="num ${t}">${r.num}</b><span>${esc(r.name)}<small>${d[r.id] ? `На лінії: ${d[r.id]}` : 'Зараз немає на лінії'}</small></span>${ic('right')}`, `item${d[r.id] ? '' : ' dim'}`)).join(''))));
 }
 const outTabs = on => `<nav class="seg" aria-label="Куди піти">${[['', 'Кіно й події'], ['zaklady', 'Заклади й дозвілля']].map(([k, n]) => `<a href="#/afisha${k && '/' + k}"${k === on ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 /** Кіно — перший блок афіші: дні, фільми й сеанси; довгий список згорнуто. */
@@ -720,7 +720,7 @@ function mountTransport(el, r) {
 }
 function mountShelters(el) {
   el.innerHTML = `<button class="btn go">Де я? Найближчі укриття</button><div id="near" role="status"></div><div class="scroll"><button class="chip" data-f="all" aria-pressed="true">Усі укриття</button><button class="chip" data-f="open" aria-pressed="false">Відкриті постійно</button><button class="chip" data-f="points" aria-pressed="true">Пункти незламності</button></div>
-    <div class="keys flat"><span style="--c:#16a34a">відкрите</span><span style="--c:#f59e0b">обмежено</span><span style="--c:#9ca3af">не готове</span><span style="--c:#2563eb">пункт</span></div>
+    <div class="keys flat"><span style="--c:#16a34a">Відкрите</span><span style="--c:#f59e0b">Обмежено</span><span style="--c:#9ca3af">Не готове</span><span style="--c:#2563eb">Пункт</span></div>
     <div class="mapbox"><div class="map"></div></div><p class="foot" id="regdate"></p>`;
   let dead = false, m, open = false, points = true;
   const near = $('#near', el), btn = $('.go', el);

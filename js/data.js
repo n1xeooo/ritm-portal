@@ -32,6 +32,8 @@ async function get(url, opts = {}, timeout = 20000) {
     return await r.text();
   } finally { clearTimeout(t); }
 }
+/** Окремий рядок починаємо з великої букви (правопис, § 45); адреса й скорочення лишаються як є. */
+export const cap = s => (/^(вул|просп|пл|пров|бул)[.\p{L}]/u.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1));
 const json = text => JSON.parse(text.replace(/^\uFEFF+/, ''));
 const api = (path, timeout) => get(`${API_BASE}/api/${path}`, {}, timeout);
 /** Готове дає сайт: одна копія на всіх. Не відповів — питаємо джерело самі. */

@@ -27,11 +27,11 @@ export function createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile,
         <div class="row"><a class="btn" href="#/svitlo">Коли буде світло</a><a class="btn ghost" href="#/afisha/zaklady">Куди піти</a></div>
         <div class="row seasons" role="group" aria-label="Фото міста">${SEASONS.map(([, n], i) => `<button class="chip" data-act="season" data-v="${i}" aria-pressed="${i === (picked ?? now())}">${n}</button>`).join('')}</div></div>
       <figure><img src="img/city/${id}.jpg" alt="${alt}" width="1200" height="900">
-        <a class="wnow" href="#/pohoda">${ic(w ? skyIcon(w.text, w.night) : 'cloud')}<b>${w ? `${w.temp}°` : '—'}</b><span>${w ? `${w.text}<small>повітря: ${(w.air || 'немає даних').toLowerCase()}</small>` : D.weather.error ? 'немає даних' : 'завантажую…'}</span>${ic('right')}</a>
+        <a class="wnow" href="#/pohoda">${ic(w ? skyIcon(w.text, w.night) : 'cloud')}<b>${w ? `${w.temp}°` : '—'}</b><span>${w ? `${w.text}<small>Повітря: ${(w.air || 'немає даних').toLowerCase()}</small>` : D.weather.error ? 'Немає даних' : 'Завантажую…'}</span>${ic('right')}</a>
         <figcaption><a href="https://commons.wikimedia.org/?curid=${page}" target="_blank" rel="noopener">Фото: ${author}</a>, <a href="https://creativecommons.org/licenses/by-sa/${cc}/deed.uk" target="_blank" rel="noopener">CC BY-SA ${cc}</a></figcaption></figure></div>
       <div class="quicks">${quick('svitlo', 'bulb', a ? (a.off ? 'Світла немає' : 'Світло є') : 'Графік світла', S.onboarded ? esc(qName(S.queue)) : 'Оберіть свою чергу', a ? (a.off ? 't-danger' : 't-ok') : '')}
         ${quick('ukryttia', 'warn', 'Тривога', `${av}${ac === 't-ok' ? ' · укриття на мапі' : ` · ${esc(as)}`}`, ac)}
-        ${quick('transport', 'bus', 'Транспорт', tr.data ? `На лінії: ${online()}` : tr.error ? 'немає зв\'язку' : 'завантажую…')}
+        ${quick('transport', 'bus', 'Транспорт', tr.data ? `На лінії: ${online()}` : tr.error ? 'Немає зв\'язку' : 'Завантажую…')}
         ${quick('tsiny', 'cart', 'Ціни', 'Де дешевше продукти')}</div>`, 'plain');
   }
   return { view, season(v) { picked = +v; paint(); } };

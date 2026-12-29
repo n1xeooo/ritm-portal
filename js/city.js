@@ -1,4 +1,5 @@
 // Про Полтаву: чим відома, що подивитися, історія, люди й кухня. Факти звірено з українською Вікіпедією, фото — з Вікісховища.
+import { cap } from './data.js';
 const BY = v => `https://creativecommons.org/licenses/by-sa/${v}/deed.uk`;
 /** [фото, назва, роки, опис, запит для карт, файл у Вікісховищі, автор, ліцензія] */
 export const SIGHTS = [
@@ -38,13 +39,13 @@ export const FOOD = [['Галушки', 'Варені шматочки тіст�
 export function createCity({ esc, ic, card, head, go }) {
   const credit = ([, , , , , file, author, cc]) => `<small class="credit"><a href="${file.startsWith('https:') ? encodeURI(file) : `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}`}" target="_blank" rel="noopener">Фото: ${esc(author)}</a>${cc === 'pd' ? ', суспільне надбання' : cc ? `, <a href="${BY(cc)}" target="_blank" rel="noopener">CC BY-SA ${cc}</a>` : ''}</small>`;
   const maps = q => `https://www.google.com/maps/search/?api=1&hl=uk&query=${encodeURIComponent(q)}`;
-  const sight = s => `<article class="sight"><img src="img/sights/${s[0]}.jpg" alt="${esc(s[1])}" loading="lazy" width="900" height="675"><div><h3>${esc(s[1])}</h3><small>${s[2]}</small><p>${s[3]}</p><div class="line"><a class="chip" href="${maps(s[4])}" target="_blank" rel="noopener">${ic('pin')}Google Карти</a>${credit(s)}</div></div></article>`;
+  const sight = s => `<article class="sight"><img src="img/sights/${s[0]}.jpg" alt="${esc(s[1])}" loading="lazy" width="900" height="675"><div><h3>${esc(s[1])}</h3><small>${cap(s[2])}</small><p>${s[3]}</p><div class="line"><a class="chip" href="${maps(s[4])}" target="_blank" rel="noopener">${ic('pin')}Google Карти</a>${credit(s)}</div></div></article>`;
   const view = () => `<p class="lead">Місто на високому березі Ворскли, в самому серці України. Батьківщина Котляревського, «Наталки Полтавки» й найвідоміших галушок.</p>
-    <div class="tiles four">${FACTS.map(([a, b, c]) => `<div class="tile"><span>${b}</span><b>${a}</b><small>${c}</small></div>`).join('')}</div>
+    <div class="tiles four">${FACTS.map(([a, b, c]) => `<div class="tile"><span>${b}</span><b>${a}</b><small>${cap(c)}</small></div>`).join('')}</div>
     <h2 class="section">Що подивитися</h2><div class="sights">${SIGHTS.map(sight).join('')}</div>
     ${go('afisha/zaklady', `${ic('cup')}<span>Музеї, парки, кафе й ресторани міста</span>${ic('right')}`, 'wide narrow')}
     <div class="cols2">${card(`${head('clock', 'Коротка історія')}<ol class="story-line">${STORY.map(([y, t]) => `<li><b>${y}</b><p>${t}</p></li>`).join('')}</ol>`)}
-      ${card(`${head('pin', 'Відомі полтавці')}<div>${PEOPLE.map(([n, y, t]) => `<div class="item"><span><b>${n}</b><small>${t}</small></span><small>${y}</small></div>`).join('')}</div>`)}</div>
+      ${card(`${head('pin', 'Відомі полтавці')}<div>${PEOPLE.map(([n, y, t]) => `<div class="item"><span><b>${n}</b><small>${cap(t)}</small></span><small>${cap(y)}</small></div>`).join('')}</div>`)}</div>
     ${card(`<img src="img/sights/halushky.jpg" alt="Полтавські галушки в глиняній мисці" loading="lazy" width="900" height="675"><div>${head('cup', 'Що скуштувати')}<div>${FOOD.map(([n, t]) => `<div class="item"><span><b>${n}</b><small>${t}</small></span></div>`).join('')}</div>${credit(['', '', '', '', '', 'Полтавські_галушки.jpg', 'Andrii Orlov', '4.0'])}</div>`, 'dish')}
     <p class="foot">За матеріалами <a href="https://uk.wikipedia.org/wiki/Полтава" target="_blank" rel="noopener">української Вікіпедії</a>. Фото зменшено й обрізано. Знайшли неточність? <a href="https://github.com/n1xeooo/ritm-portal/issues/new" target="_blank" rel="noopener">Напишіть нам</a>.</p>`;
   return { view };

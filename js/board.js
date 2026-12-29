@@ -1,5 +1,5 @@
 // Табло на весь екран: для телевізора чи монітора в кафе, офісі або вдома. На телефоні такого не треба, тож у застосунку його немає.
-import { kyiv } from './data.js';
+import { cap, kyiv } from './data.js';
 import { skyIcon } from './weather.js';
 
 const NEWS_MS = 12e3;
@@ -8,7 +8,7 @@ export function createBoard({ S, D, QUEUES, esc, ic, analyze, qName, changeText,
   /** Своя черга — з відліком; якщо її не обрано — стан усіх, щоб табло годилося й для людного місця. */
   function light(t) {
     const a = S.onboarded ? analyze(S.queue, t) : null;
-    const dots = `<ul class="qdots">${QUEUES.map(q => { const x = analyze(q, t); return `<li class="${x ? (x.off ? 'off' : 'on') : ''}${S.onboarded && q === S.queue ? ' me' : ''}"><b>${q}</b><small>${x ? ((x.off ? 'немає' : 'є') + (x.change ? ` до ${x.at}` : '')) : '—'}</small></li>`; }).join('')}</ul>`;
+    const dots = `<ul class="qdots">${QUEUES.map(q => { const x = analyze(q, t); return `<li class="${x ? (x.off ? 'off' : 'on') : ''}${S.onboarded && q === S.queue ? ' me' : ''}"><b>${q}</b><small>${x ? ((x.off ? 'Немає' : 'Є') + (x.change ? ` до ${x.at}` : '')) : '—'}</small></li>`; }).join('')}</ul>`;
     const note = emergency() ? '<p class="t-danger">Аварійні вимкнення: графік може не діяти</p>' : '';
     if (!S.onboarded) return `<section class="blight every"><h2>Світло за чергами</h2>${note}${dots}</section>`;
     if (!a) return `<section class="blight"><h2>${esc(qName(S.queue))}</h2><p class="muted">Графіка на сьогодні немає</p>${dots}</section>`;
@@ -20,8 +20,8 @@ export function createBoard({ S, D, QUEUES, esc, ic, analyze, qName, changeText,
     const date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' });
     const from = w ? w.hours.findIndex(x => x.iso === t.iso && +x.time.slice(0, 2) === t.h) : -1;
     return `<div class="tablo"><div class="bhead"><time class="bclock">${t.hhmm}</time><p>${date}</p></div>${light(t)}
-      <section class="bside"><div class="balert ${tone}">${ic('warn')}<p><small>Тривога</small><b>${av}</b><span>${esc(as)}</span></p></div>
-        <div class="bwx">${w ? `<p class="bnow">${ic(skyIcon(w.text, w.night))}<b>${w.temp}°</b><span>${w.text}<small>відчувається як ${w.feels}°</small></span></p><ul>${(from < 0 ? [] : [3, 6, 9, 12]).map(i => w.hours[from + i]).filter(Boolean).map(x => `<li><small>${x.time}</small>${ic(skyIcon(x.text, x.night))}<b>${x.temp}°</b></li>`).join('')}</ul>` : '<p class="muted">Погода завантажується…</p>'}</div></section>
+      <section class="bside"><div class="balert ${tone}">${ic('warn')}<p><small>Тривога</small><b>${av}</b><span>${esc(cap(as))}</span></p></div>
+        <div class="bwx">${w ? `<p class="bnow">${ic(skyIcon(w.text, w.night))}<b>${w.temp}°</b><span>${w.text}<small>Відчувається як ${w.feels}°</small></span></p><ul>${(from < 0 ? [] : [3, 6, 9, 12]).map(i => w.hours[from + i]).filter(Boolean).map(x => `<li><small>${x.time}</small>${ic(skyIcon(x.text, x.night))}<b>${x.temp}°</b></li>`).join('')}</ul>` : '<p class="muted">Погода завантажується…</p>'}</div></section>
       <section class="bnews">${n ? `${n.image ? `<img src="${esc(n.image)}" alt="" referrerpolicy="no-referrer">` : ''}<p><small>${esc(n.source)} · ${kyiv(n.at).hhmm}</small><b>${esc(n.title)}</b></p>` : '<p class="muted">Новини завантажуються…</p>'}</section>
       <div class="bctl"><button class="btn" data-act="boardFull">${document.fullscreenElement ? 'Звичайний вигляд' : 'На весь екран'}</button><a class="btn ghost" href="#/svitlo">Закрити табло</a></div></div>`;
   }

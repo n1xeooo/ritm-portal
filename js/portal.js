@@ -54,7 +54,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
   /* ── Афіша ── */
   const when = e => { const t = kyiv(e.at), d = new Date(t.iso + 'T12:00Z').toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }); return `${d}, ${t.hhmm}`; };
   const stamp = e => { const [d, m] = new Date(kyiv(e.at).iso + 'T12:00Z').toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', timeZone: 'UTC' }).split(' '); return `<time aria-hidden="true"><b>${d}</b>${m.replace('.', '')}</time>`; };
-  const eventCard = e => `<article class="event">${ext(e.links[0].url, `${e.image ? photo(e.image) : `<span class="ph">${ic('ticket')}</span>`}${stamp(e)}<b>${esc(e.title)}</b>`)}<p>${when(e)}</p><small>${esc(e.venue)}</small><small>${e.price ? `від ${e.price} грн · ` : ''}${e.links.map(l => ext(l.url, l.name)).join(', ')}</small></article>`;
+  const eventCard = e => `<article class="event">${ext(e.links[0].url, `${e.image ? photo(e.image) : `<span class="ph">${ic('ticket')}</span>`}${stamp(e)}<b>${esc(e.title)}</b>`)}<p>${X.cap(when(e))}</p><small>${esc(e.venue)}</small><small>${e.price ? `Від ${e.price} грн · ` : ''}${e.links.map(l => ext(l.url, l.name)).join(', ')}</small></article>`;
   const evFail = () => (D.events.data ? '<p class="muted">Подій поки немає.</p>' : fail('events', 'Афіша не завантажилася.', 'https://poltava.internet-bilet.ua/'));
   const upcoming = () => (D.events.data || []).filter(e => e.at > Date.now() - 36e5);
   const eventsCard = () => card(head('ticket', 'Афіша', more('afisha', 'Уся афіша')) + (upcoming().length ? `<div class="rail">${upcoming().slice(0, 10).map(eventCard).join('')}</div>` : evFail()));
@@ -66,7 +66,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
   }
 
   /* ── Довідник ── */
-  const phoneRow = ([name, n, note]) => `<a class="item" href="tel:${n}"><span>${name}${note ? `<small>${note}</small>` : ''}</span><em>${phone(n)}</em></a>`;
+  const phoneRow = ([name, n, note]) => `<a class="item" href="tel:${n}"><span>${name}${note ? `<small>${X.cap(note)}</small>` : ''}</span><em>${phone(n)}</em></a>`;
   const phonesCard = () => card(head('phone', 'Важливі телефони', more('dovidnyk', 'Довідник')) + [PHONES[0][1][0], PHONES[1][1][0], PHONES[1][1][3], PHONES[2][1][0]].map(phoneRow).join(''));
   const DAYS = { Mo: 'Пн', Tu: 'Вт', We: 'Ср', Th: 'Чт', Fr: 'Пт', Sa: 'Сб', Su: 'Нд', PH: 'свята' };
   const openText = h => (h === '24/7' ? 'Цілодобово' : h.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, d => DAYS[d]).replace(/\boff\b/g, 'зачинено').replace(/;\s*/g, '; '));
@@ -76,7 +76,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
     const need = X.normalize(placeQ), list = data.list.filter(p => (need ? X.normalize(`${p.n} ${p.a}`).includes(need) : p.k === kind));
     return card(list.length ? `<div class="two">${list.slice(0, 60).map(p => `<div class="item"><span><b>${esc(p.n)}</b><small>${[need && KINDS[p.k], p.a, p.h && openText(p.h)].filter(Boolean).map(esc).join(' · ') || 'Адреса на мапі'}</small>${p.p ? `<a href="tel:${esc(p.p.split(/[;,]/)[0].replace(/[^\d+]/g, ''))}">${esc(p.p.split(/[;,]/)[0])}</a>` : ''}</span>${ext(`https://www.openstreetmap.org/?mlat=${p.la}&mlon=${p.lo}#map=18/${p.la}/${p.lo}`, 'Мапа', 'chip acc')}</div>`).join('')}</div>${list.length > 60 ? `<p class="muted">Показано 60 із ${list.length}. Уточніть пошук за назвою чи вулицею.</p>` : ''}` : '<p class="muted">Нічого не знайдено. Спробуйте іншу назву чи вулицю.</p>');
   }
-  const viewDirectory = () => `<div class="sos">${PHONES[0][1].map(([name, n, note]) => `<a href="tel:${n}"><b>${n}</b><span>${name}</span>${note ? `<small>${note}</small>` : ''}</a>`).join('')}</div><div class="cols2">${PHONES.slice(1).map(([t, l]) => card(head('phone', t) + l.map(phoneRow).join(''))).join('')}</div><h2 class="section">Заклади міста</h2>
+  const viewDirectory = () => `<div class="sos">${PHONES[0][1].map(([name, n, note]) => `<a href="tel:${n}"><b>${n}</b><span>${name}</span>${note ? `<small>${X.cap(note)}</small>` : ''}</a>`).join('')}</div><div class="cols2">${PHONES.slice(1).map(([t, l]) => card(head('phone', t) + l.map(phoneRow).join(''))).join('')}</div><h2 class="section">Заклади міста</h2>
     <label class="field">Назва або вулиця<input type="search" data-live="place" value="${esc(placeQ)}" placeholder="Соборності"></label><div class="scroll">${Object.entries(KINDS).map(([k, n]) => chip('kind', k, n, !placeQ && kind === k)).join('')}</div>
     <div id="results">${placeList()}</div><p class="foot">Телефони перевірено 23.12.2026. Заклади: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">учасники OpenStreetMap</a>, години роботи можуть бути неактуальні. Укриття є на <a href="#/ukryttia">окремій мапі</a>.</p>`;
 
@@ -112,7 +112,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
     const hoursCard = card(`${head('clock', 'Коли вимикають найчастіше')}<div class="chart" style="--top:'100%';--half:'50%'"><div class="plot">${byHour.map((v, h) => `<i tabindex="0" role="img" style="--h:${v}%" data-tip="${hour(h)}: ${Math.round(v)}%" aria-label="${hour(h)}: ${Math.round(v)}%"></i>`).join('')}</div><div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div><p class="muted small">Частка днів, коли в цю годину за графіком не було світла.</p>`);
     const full = all.filter(d => H[d] && QUEUES.every(x => H[d][x])), rank = full.length ? QUEUES.map(x => [x, full.reduce((a, d) => a + count(H[d][x], '1') / 2, 0) / full.length]).sort((a, b) => a[1] - b[1]) : [], most = Math.max(1, ...rank.map(r => r[1]));
     const ranks = card(`${head('bulb', 'Порівняння черг')}<ul class="ranks">${rank.map(([x, v]) => `<li class="${x === S.queue ? 'me' : ''}"><span>${x}</span><i><b style="width:${v / most * 100}%"></b></i><em>${one(v)} год</em></li>`).join('')}</ul><p class="muted small">У середньому без світла за день. Згори черги, де світла більше.</p>`);
-    return seg + state + `<div class="tiles three">${[['У середньому без світла', `${one(avg)} год`, 'за день'], ['Найважчий день', `${one(max)} год`, dm(worst)], ['Усього без світла', `${one(avg * have.length)} год`, `днів із даними: ${have.length}`]].map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('')}</div><div class="cols2"><div class="col">${days}${hoursCard}</div>${ranks}</div>
+    return seg + state + `<div class="tiles three">${[['У середньому без світла', `${one(avg)} год`, 'за день'], ['Найважчий день', `${one(max)} год`, dm(worst)], ['Усього без світла', `${one(avg * have.length)} год`, `Днів із даними: ${have.length}`]].map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('')}</div><div class="cols2"><div class="col">${days}${hoursCard}</div>${ranks}</div>
       <p class="foot">Пораховано за графіками Полтаваобленерго, а не за фактичними вимкненнями. Аварії сюди не входять.</p>`;
   }
 
