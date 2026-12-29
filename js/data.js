@@ -236,21 +236,22 @@ const WMO = [[[0], 'Ясно'], [[1], 'Малохмарно'], [[2], 'Мінли
 const AQI = [[20, 'Відмінне', 'ok'], [40, 'Добре', 'ok'], [60, 'Помірне', 'warn'], [80, 'Погане', 'danger'], [100, 'Дуже погане', 'danger'], [Infinity, 'Небезпечне', 'danger']];
 export async function loadWeather() {
   const q = `latitude=${LAT}&longitude=${LON}&timezone=Europe%2FKyiv&current=`;
-  const hourly = 'temperature_2m,weather_code,precipitation_probability,is_day', daily = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset';
+  const hourly = 'temperature_2m,weather_code,precipitation_probability,is_day', daily = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset,uv_index_max,wind_gusts_10m_max';
   const [w, a] = await Promise.allSettled([
-    via('weather', `https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=${hourly}&daily=${daily}&forecast_days=8&wind_speed_unit=ms`),
+    via('weather', `https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=${hourly}&daily=${daily}&forecast_days=10&wind_speed_unit=ms`),
     via('air', `https://air-quality-api.open-meteo.com/v1/air-quality?${q}european_aqi`)
   ]);
   if (w.status !== 'fulfilled') throw w.reason;
-  const { current: c, hourly: h, daily: d } = json(w.value), aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
+  // Застосунок показує 10 днів, сайт — 8.
+  const n = 8, { current: c, hourly: h, daily: d } = json(w.value), aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
   const air = aqi == null ? null : AQI.find(x => aqi <= x[0]);
   // «|| 0» прибирає мінус у −0.
   const round = n => Math.round(n) || 0, sky = code => WMO.find(x => x[0].includes(code))?.[1] || '';
   return {
     temp: round(c.temperature_2m), feels: round(c.apparent_temperature), text: sky(c.weather_code), night: !c.is_day,
     wind: round(c.wind_speed_10m), windFrom: c.wind_direction_10m, gusts: round(c.wind_gusts_10m), humidity: round(c.relative_humidity_2m), pressure: round(c.surface_pressure * .750062),
-    hours: h.time.map((x, i) => ({ iso: x.slice(0, 10), time: x.slice(11), temp: round(h.temperature_2m[i]), text: sky(h.weather_code[i]), rain: round(h.precipitation_probability[i]), night: !h.is_day[i] })),
-    days: d.time.map((iso, i) => ({ iso, text: sky(d.weather_code[i]), max: round(d.temperature_2m_max[i]), min: round(d.temperature_2m_min[i]), rain: round(d.precipitation_probability_max[i]), water: d.precipitation_sum[i], wind: round(d.wind_speed_10m_max[i]), sunrise: d.sunrise[i].slice(11), sunset: d.sunset[i].slice(11) })),
+    hours: h.time.slice(0, n * 24).map((x, i) => ({ iso: x.slice(0, 10), time: x.slice(11), temp: round(h.temperature_2m[i]), text: sky(h.weather_code[i]), rain: round(h.precipitation_probability[i]), night: !h.is_day[i] })),
+    days: d.time.slice(0, n).map((iso, i) => ({ iso, text: sky(d.weather_code[i]), max: round(d.temperature_2m_max[i]), min: round(d.temperature_2m_min[i]), rain: round(d.precipitation_probability_max[i]), water: d.precipitation_sum[i], wind: round(d.wind_speed_10m_max[i]), sunrise: d.sunrise[i].slice(11), sunset: d.sunset[i].slice(11) })),
     aqi
 : aqi == null ? null : Math.round(aqi), air: air?.[1], airTone: air?.[2]
   };

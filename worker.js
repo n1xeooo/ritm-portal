@@ -24,7 +24,7 @@ const ROUTES = {
   'news/hvylia-foto': { url: () => 'https://poltavawave.com.ua/rss/', ttl: 30, trim: 'rss' }, // зате є головні фото
 
   'news/suspilne': { url: () => 'https://suspilne.media/poltava/', ttl: 60, trim: 'cards' },
-  weather: { url: () => `https://api.open-meteo.com/v1/forecast?${PLACE}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset&forecast_days=8&wind_speed_unit=ms`, ttl: 600 },
+  weather: { url: () => `https://api.open-meteo.com/v1/forecast?${PLACE}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset,uv_index_max,wind_gusts_10m_max&forecast_days=10&wind_speed_unit=ms`, ttl: 600 },
   air: { url: () => `https://air-quality-api.open-meteo.com/v1/air-quality?${PLACE}european_aqi`, ttl: 1800 },
   'rates/usd': { url: () => NBU + 'USD', ttl: 1800 },
   'rates/eur': { url: () => NBU + 'EUR', ttl: 1800 },
