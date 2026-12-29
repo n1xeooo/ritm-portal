@@ -4,7 +4,7 @@ import { createWeather, skyIcon } from './weather.js';
 import { createVenues } from './venues.js';
 import { createCity } from './city.js';
 import { createBoard } from './board.js';
-import { createHero, fall } from './hero.js';
+import { createHero, fall, logo } from './hero.js';
 import { TIPS } from './tips.js';
 import { GAMES, record, startGame } from './games.js';
 import { transportMap, shelterMap } from './map.js';
@@ -206,7 +206,7 @@ function isQuiet(h = kyiv().h) {
 async function notify(title, body, tag, loud = false) {
   if (tag !== 'alert' || !alertNow()?.active) toast(`${title}${/[!?.]$/.test(title) ? "" : "."} ${body.split('\n')[0]}`);
   if (!S.notify || !canNotify()) return;
-  const opts = { body, tag, icon: 'img/icon.svg', lang: 'uk', renotify: true, requireInteraction: loud };
+  const opts = { body, tag, icon: logo(), lang: 'uk', renotify: true, requireInteraction: loud };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) await reg.showNotification(title, opts); else new Notification(title, opts);
@@ -322,7 +322,7 @@ const num = n => n.toFixed(2).replace('.', ',');
 const rates = () => { const c = D.currency.data; return c ? `<p class="rates"><span>Курс НБУ<span class="vh"> на ${esc(c.date)}</span></span><b><i aria-hidden="true">$</i><span class="vh">Долар </span>${num(c.usd)}</b><b><i aria-hidden="true">€</i><span class="vh">Євро </span>${num(c.eur)}</b></p>` : ''; };
 const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Ненав'язливо: одна картка внизу головної; закрили — не показуємо 60 днів. На iPhone застосунку немає. */
-const promo = () => (ios || Date.now() - S.promoHiddenAt < 60 * DAY ? '' : card(`<img src="img/icon.svg" alt="" width="44" height="44"><div><b>«Ритм» для Android</b><p>Нагадає про світло й тривогу, навіть коли браузер закрито. Віджети, без реклами, безкоштовно.</p>
+const promo = () => (ios || Date.now() - S.promoHiddenAt < 60 * DAY ? '' : card(`<img src="${logo()}" alt="" width="44" height="44"><div><b>«Ритм» для Android</b><p>Нагадає про світло й тривогу, навіть коли браузер закрито. Віджети, без реклами, безкоштовно.</p>
   <a href="#/zastosunok">Завантажити й дізнатися більше</a></div><button class="icon" data-act="hidePromo" aria-label="Сховати">${ic('x')}</button>`, 'promo'));
 
 /** Телеграм-бот: сповіщення працюють і тоді, коли сайт закрито, зокрема на iPhone. */
@@ -573,7 +573,7 @@ const SUB = {
     ${sw('amoled', 'Чорний фон у темній темі', 'Економить заряд на OLED-екранах')}${sw('glass', 'Ефект скла', 'Вимкніть на слабкому пристрої')}${sw('reportsOn', 'Звірка з реальністю', 'Відмітки «світло є / немає» на головній: наскільки точний графік')}`)],
   dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Джерела — «Лапка Світла» й сайт АТ «Полтаваобленерго»: якщо одне не відповідає, графік дає друге.${S.fetchedAt && S.source ? ` Зараз показано графік ${S.source === 'lapka' ? 'з «Лапки Світла»' : 'із сайту обленерго'}.` : ''} Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
     + card(`${head('trash', 'Дані на пристрої')}<p class="muted">Черга, місця, налаштування й відмітки зберігаються лише в цьому браузері.</p><button class="btn ghost" data-act="reset">Стерти дані «Ритму»</button>`)],
-  pro: ['Про «Ритм»', () => card(`<div class="about"><img src="img/icon.svg" alt="" width="56" height="56"><div><h2 class="title">Ритм</h2><p class="muted">Графіки відключень світла в Полтаві та все про місто</p></div></div><p class="muted">Неофіційний некомерційний проєкт, не пов'язаний із Полтаваобленерго, Укренерго чи органами влади. Дані можуть бути неточними або запізнюватися: для важливих рішень звіряйтеся з офіційними джерелами, а під час тривоги — з офіційними сигналами.</p>`)
+  pro: ['Про «Ритм»', () => card(`<div class="about"><img src="${logo()}" alt="" width="56" height="56"><div><h2 class="title">Ритм</h2><p class="muted">Графіки відключень світла в Полтаві та все про місто</p></div></div><p class="muted">Неофіційний некомерційний проєкт, не пов'язаний із Полтаваобленерго, Укренерго чи органами влади. Дані можуть бути неточними або запізнюватися: для важливих рішень звіряйтеся з офіційними джерелами, а під час тривоги — з офіційними сигналами.</p>`)
     + (ios ? '' : card(`${head('phone', 'Застосунок для Android')}<p class="muted">Додатково: сповіщення при закритому застосунку, віджети, плитка у шторці, дублювання в Telegram.</p><div class="row"><a class="btn soft" href="${RELEASES}" target="_blank" rel="noopener">Завантажити</a><a class="btn ghost" href="#/zastosunok">Докладніше</a></div>`))
     + card(`${head('info', 'Джерела даних')}<ul class="src">${[['Графіки', 'Лапка Світла', 'https://lapka.help'], ['Запасні графіки, черга за адресою', 'Полтаваобленерго',
  'https://www.poe.pl.ua/disconnection/power-outages/'], ['Енергосистема', 'Укренерго', 'https://t.me/Ukrenergo'], ['Тривоги', 'Повітряна тривога', 'https://map.ukrainealarm.com'], ['Укриття', 'ДСНС, «Полтава Цифрова»', 'https://online.poltava.ua/map/near'], ['Транспорт', 'gps.poltava.ua', 'https://gps.poltava.ua'], ['Новини', 'Суспільне Полтава', 'https://suspilne.media/poltava/'], ['Новини', 'Коло', 'https://kolo.news'], ['Новини', 'Полтавська хвиля', 'https://poltavawave.com.ua'], ['Новини', '0532.ua', 'https://www.0532.ua'], ['Афіша', 'Internet-bilet', 'https://poltava.internet-bilet.ua'], ['Афіша', 'Karabas', 'https://poltava.karabas.com'], ['Афіша', 'Concert.ua', 'https://concert.ua'], ['Заклади міста', 'OpenStreetMap', 'https://www.openstreetmap.org/copyright'], ['Курси', 'НБУ', 'https://bank.gov.ua'], ['Погода й повітря', 'Open-Meteo (CC BY 4.0)', 'https://open-meteo.com'], ['Кіно', 'Multiplex', X.CINEMA_URL], ['Ціни', 'Сільпо', 'https://silpo.ua'], ['Ціни', 'АТБ', 'https://www.atbmarket.com'], ['Ціни', 'METRO, Zakaz.ua', 'https://metro.zakaz.ua'], ['Мапа', 'OpenStreetMap (ODbL)', 'https://www.openstreetmap.org/copyright']]
@@ -906,6 +906,11 @@ function look() {
   $('meta[name=theme-color]').content = light ? '#eef3f8' : S.amoled ? '#000000' : '#0a1322';
   $('#mode').setAttribute('aria-label', light ? 'Увімкнути темну тему' : 'Увімкнути світлу тему');
 }
+/** Пора року могла змінитися, поки вкладка відкрита. */
+function season() {
+  const url = logo(); if ($('link[rel=icon]').getAttribute('href') === url) return;
+  $('link[rel=icon]').href = url; for (const i of document.querySelectorAll('.brand img')) i.src = url;
+}
 let minute = '';
 function tick(full = true) {
   const t = kyiv(), el = $('#count');
@@ -913,7 +918,7 @@ function tick(full = true) {
   if (!full) return;
   checkReminders(t);
   schedule();
-  if (minute !== t.hhmm) { minute = t.hhmm; paint(); }
+  if (minute !== t.hhmm) { minute = t.hhmm; season(); paint(); }
 }
 darkSys.addEventListener('change', look);
 wide.addEventListener('change', paint);

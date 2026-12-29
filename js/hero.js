@@ -9,9 +9,12 @@ const SEASONS = [
   ['summer', 'Літо', 'Хрестовоздвиженський монастир над Подолом', 'Alexostrov', '3.0', 21355599],
   ['autumn', 'Осінь', 'Осінь у Полтавському дендропарку', 'Lahgo', '4.0', 59454882]
 ];
+/** Пора року за київською датою: 0 — зима. */
+const now = () => (+kyiv().iso.slice(5, 7) % 12) / 3 | 0;
+/** Знак «Ритму» з малюнком пори року. До запуску скрипта його ставить рядок у <head> сторінки. */
+export const logo = () => `img/icon-${SEASONS[now()][0]}.svg`;
 export function createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint }) {
   let picked = null;
-  const now = () => (+kyiv().iso.slice(5, 7) % 12) / 3 | 0;
   const quick = (to, icon, title, text, tone = '') => go(to, `<i>${ic(icon)}</i><span><b>${title}</b><small class="${tone}">${text}</small></span>${ic('right')}`, 'quick');
   function view() {
     const w = D.weather.data, h = kyiv().h, tr = D.transport, a = S.onboarded ? analyze(S.queue) : null, [av, as, ac] = alertTile();
