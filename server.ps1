@@ -17,10 +17,13 @@ $handler = {
   $api = @{
     'light' = 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo'
     'alarm' = 'https://api.ukrainealarm.com/api/v3/alerts'
-    'alerts' = 'https://api.alerts.in.ua/v3/alerts/active.md'; 'grid' = 'https://t.me/s/Ukrenergo'
+    'grid' = 'https://t.me/s/Ukrenergo'
     'cinema' = 'https://multiplex.ua/cinema/poltava/ekvator'; 'shelters' = 'https://online.poltava.ua/map/near'
     'news/kolo' = 'https://kolo.news/rss'; 'news/hvylia' = 'https://poltavawave.com.ua/feed/'; 'news/hvylia-foto' = 'https://poltavawave.com.ua/rss/'; 'news/0532' =
  'https://www.0532.ua/rss'
+    'news/suspilne' = 'https://suspilne.media/poltava/'; 'releases' = 'https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8'
+    'weather' = 'https://api.open-meteo.com/v1/forecast?latitude=49.5883&longitude=34.5514&timezone=Europe%2FKyiv&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset&forecast_days=8&wind_speed_unit=ms'
+    'air' = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=49.5883&longitude=34.5514&timezone=Europe%2FKyiv&current=european_aqi'; 'rates/usd' = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json&valcode=USD'; 'rates/eur' = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json&valcode=EUR'
     'events/ibilet' = 'https://poltava.internet-bilet.ua/'; 'events/karabas' = 'https://poltava.karabas.com/'
     'events/concert' = 'https://concert.ua/uk/catalog/poltava/all-categories'
     'gps/online' = $gps + 'online.json'; 'gps/route' = $gps + 'routes/{0}.json'
@@ -62,13 +65,13 @@ $handler = {
         $rq.Headers['Authorization'] = "Bearer $key"
       }
       if ($name -eq 'alarm') {
-        # Also in .dev.vars: UKRAINEALARM_KEY=... Without it the site uses alerts.in.ua.
+        # Also in .dev.vars: UKRAINEALARM_KEY=... Without it the site shows no alerts.
         $vars = Join-Path $root '.dev.vars'; $key = ''
         if ((Test-Path -LiteralPath $vars) -and [IO.File]::ReadAllText($vars) -match '(?m)^\s*UKRAINEALARM_KEY\s*=\s*"?([\w:-]+)') { $key = $Matches[1] }
         if (-not $key) { $res.StatusCode = 503; return }
         $rq.Headers['Authorization'] = $key
       }
-      $rq.AutomaticDecompression = "GZip, Deflate"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
+      $rq.AutomaticDecompression = "GZip"; $rq.UserAgent = "Mozilla/5.0 (compatible; RitmWeb/1.0)"; $rq.Timeout = 25000; $rq.ReadWriteTimeout = 25000
       try { $rs = $rq.GetResponse(); $ms = New-Object IO.MemoryStream; try { $rs.GetResponseStream().CopyTo($ms) } finally { $rs.Close() }; $bytes = $ms.ToArray() } catch { $res.StatusCode = 502; return }
       if ($name -eq 'news/hvylia') {
         # Photos are only inside the article text: keep the link to the first one, drop the text.

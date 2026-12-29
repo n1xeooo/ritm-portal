@@ -332,7 +332,7 @@ function alertCard() {
   const a = alertNow(), list = D.shelters.data?.list || [];
   const n = list.filter(s => !s.p).length;
   return card(head('warn', 'Тривога й укриття') + (a ? a.active ? `<p class="big ${a.level === 'yellow' ? 't-warn' : 't-danger'}">${esc(a.threat || a.kind)}</p><p>${a.threat ? `${esc(a.kind)} · ` : ''}${esc(a.place)}${a.since ? ` · з ${a.since}` : ''} · ${a.level === 'yellow' ? 'жовтий' : 'червоний'} рівень. Пройдіть у найближче укриття.</p>`
-    : '<p class="big t-ok">Тривог зараз немає</p>' : `<p class="big t-warn">${D.alerts.error ? 'Не вдалося перевірити' : 'Перевіряю…'}</p>${D.alerts.error ? '<p class="muted">Стежте за сиренами та <a href="https://alerts.in.ua" target="_blank" rel="noopener">alerts.in.ua</a>.</p>' : ''}`)
+    : '<p class="big t-ok">Тривог зараз немає</p>' : `<p class="big t-warn">${D.alerts.error ? 'Не вдалося перевірити' : 'Перевіряю…'}</p>${D.alerts.error ? '<p class="muted">Стежте за сиренами та застосунком <a href="https://map.ukrainealarm.com" target="_blank" rel="noopener">«Повітряна тривога»</a>.</p>' : ''}`)
     + `<hr><p class="sub">${ic('home')} ${n ? `Укриттів: ${n} · пунктів незламності: ${list.length - n}` : 'Реєстр укриттів ДСНС'}</p>${go('ukryttia', 'Укриття на мапі', 'btn soft')}`);
 }
 const LEVELS = { unknown: ['Нових повідомлень немає', ''], ok: ['Без обмежень', 't-ok'], schedules: ['Діють графіки відключень', 't-warn'], attack: ['Атака на енергосистему', 't-warn'], emergency: ['Аварійні відключення', 't-danger'] };

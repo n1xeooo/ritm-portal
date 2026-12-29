@@ -9,13 +9,13 @@ const silpo = (branch, page) => `https://sf-ecom-api.silpo.ua/v1/uk/branches/${S
 const ATB = [442, 310, 960, 630];
 /** Скільки секунд лишилося до півночі в Києві. */
 const toMidnight = (now = new Date()) => { const [h, m, s] = now.toLocaleTimeString('en-GB', { timeZone: 'Europe/Kyiv' }).split(':').map(Number); return 86400 - h * 3600 - m * 60 - s; };
+const PLACE = 'latitude=49.5883&longitude=34.5514&timezone=Europe%2FKyiv&current=', NBU = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json&valcode=';
 const ROUTES = {
   // «Лапка» радить питати раз на 5 хвилин: сайт і бот читають спільну копію. Опівночі вона застаріває, бо в ній учорашня дата.
   // Графіки світла; ключ — у секреті LAPKA_API_KEY, до браузера він не потрапляє. Немає ключа — сайт бере графік обленерго.
   light: { url: () => 'https://api.lapka.help/v1/regions/poltava?operator=oblenergo', ttl: () => Math.min(300, toMidnight()), key: 'LAPKA_API_KEY' },
-  // Тривоги: офіційний застосунок «Повітряна тривога»; ключ — у секреті UKRAINEALARM_KEY. Джерело дозволяє 1 запит на хвилину. Немає ключа чи відповіді — сайт бере alerts.
+  // Тривоги: офіційний застосунок «Повітряна тривога»; ключ — у секреті UKRAINEALARM_KEY. Джерело дозволяє 1 запит на хвилину.
   alarm: { url: () => 'https://api.ukrainealarm.com/api/v3/alerts', ttl: 60, key: 'UKRAINEALARM_KEY', scheme: '', trim: 'alarm' },
-  alerts: { url: () => 'https://api.alerts.in.ua/v3/alerts/active.md', ttl: 15 },
   grid: { url: () => 'https://t.me/s/Ukrenergo', ttl: 60 },
   cinema: { url: () => 'https://multiplex.ua/cinema/poltava/ekvator', ttl: 1800 },
   shelters: { url: () => 'https://online.poltava.ua/map/near', ttl: 86400 },
@@ -23,6 +23,12 @@ const ROUTES = {
   'news/hvylia': { url: () => 'https://poltavawave.com.ua/feed/', ttl: 30, trim: 'feed' }, // у /rss/ заголовки англійською,
   'news/hvylia-foto': { url: () => 'https://poltavawave.com.ua/rss/', ttl: 30, trim: 'rss' }, // зате є головні фото
 
+  'news/suspilne': { url: () => 'https://suspilne.media/poltava/', ttl: 60, trim: 'cards' },
+  weather: { url: () => `https://api.open-meteo.com/v1/forecast?${PLACE}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset&forecast_days=8&wind_speed_unit=ms`, ttl: 600 },
+  air: { url: () => `https://air-quality-api.open-meteo.com/v1/air-quality?${PLACE}european_aqi`, ttl: 1800 },
+  'rates/usd': { url: () => NBU + 'USD', ttl: 1800 },
+  'rates/eur': { url: () => NBU + 'EUR', ttl: 1800 },
+  releases: { url: () => 'https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8', ttl: 1800 },
   'news/0532': { url: () => 'https://www.0532.ua/rss', ttl: 30, trim: 'rss' },
   'events/ibilet': { url: () => 'https://poltava.internet-bilet.ua/', ttl: 3600, trim: 'ld' },
   'events/karabas': { url: () => 'https://poltava.karabas.com/', ttl: 3600, trim: 'ld' },
@@ -47,6 +53,7 @@ const TRIM = {
   // Перший рядок — скільки сторінок у розділі, далі рядок на товар: посилання, назва, ціна, стара ціна, одиниця, бренд, фото, 1 — немає в наявності.
   atb: t => [`#pages\t${Math.max(1, ...[...t.matchAll(/[?&;]page=(\d+)/g)].map(m => +m[1]))}`, ...t.split('<article').slice(1).map(a => [pick(a, /catalog-item__title[\s\S]*?href="([^"]+)"/), pick(a, /catalog-item__title[\s\S]*?<a[^>]*>([^<]*)/), pick(a, /value="([\d.]+)" class="product-price__top/),
     pick(a, /value="([\d.]+)" class="product-price__bottom/), pick(a, /product-price__unit">([^<]*)/), pick(a, /data-brand="([^"]*)/), pick(a, /<img src="([^"]+)" class="catalog-item__img/), a.includes('catalog-item--not-available') ? 1 : 0].join('\t'))].join('\n'),
+  cards: t => (t.match(/<article[\s\S]*?<\/article>/g) || []).join('\n'),
   rss: t => t.replace(/<(content:encoded|yandex:full-text)>[\s\S]*?<\/\1>/g, ''),
   // Фото — лише всередині тексту статті: залишаємо посилання на перше, решту тексту відкидаємо.
   feed: t => t.replace(/<content:encoded>([\s\S]*?)<\/content:encoded>/g, (_, body) => { const src = body.match(/<img[^>]*?\ssrc="(https:[^"<>]+)"/)?.[1]; return src ? `<enclosure url="${src.replace(/&(?!amp;)/g, '&amp;')}"/>` : ''; }),

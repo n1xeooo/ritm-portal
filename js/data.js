@@ -34,6 +34,8 @@ async function get(url, opts = {}, timeout = 20000) {
 }
 const json = text => JSON.parse(text.replace(/^\uFEFF+/, ''));
 const api = (path, timeout) => get(`${API_BASE}/api/${path}`, {}, timeout);
+/** Готове дає сайт: одна копія на всіх. Не відповів — питаємо джерело самі. */
+const via = (path, url) => api(path, 12000).catch(() => get(url));
 const doc = html => new DOMParser().parseFromString(html, 'text/html');
 const form = (key, value) => ({ method: 'POST', body: new URLSearchParams({ [key]: JSON.stringify(value) }) });
 /** Лише http(s): чужий HTML не повинен підсунути javascript: у посилання. */
@@ -89,17 +91,16 @@ export function parseLapka(text) {
   };
   return { iso: o.todayDateIso, days: [day('todaySlots'), day('tomorrowSlots')] };
 }
-/** Графік на сьогодні й завтра. Перше джерело обирає власник: «Лапка Світла» (ключ знає лише сервер) або обленерго (тоді /api/light каже off). Друге — запасне. */
+/** Графік на сьогодні й завтра. Готовий дає сайт (яке джерело перше, обирає власник); не відповів — питаємо обленерго, а потім «Лапку». */
 export async function loadLight() {
-  const iso = kyiv().iso;
-  let off = false;
-  const lapka = async path => {
-    const text = await api(path, 10000); if (json(text).off) { off = true; return null; }
-    const r = parseLapka(text); return r.iso === iso && r.days[0] ? { source: 'lapka', iso, days: r.days } : null;
+  const iso = kyiv().iso, ready = l => (l?.iso === iso && l.days?.[0] && Object.values(l.days[0]).every(r => r.length === SLOTS) ? l : null);
+  const site = async path => {
+    const text = await api(path, 10000), o = json(text);
+    return ready(o.operators ? { source: 'lapka', ...parseLapka(text) } : { source: o.source, iso: o.iso, days: o.days });
   };
-  const first = await lapka('light').catch(() => null); if (first) return first;
+  const first = await site('light?shared=1').catch(() => null); if (first) return first;
   const [a, b] = await Promise.allSettled([loadSchedule(iso), loadSchedule(addDays(iso, 1))]);
-  if (off && !a.value) { const r = await lapka('light?backup=1').catch(() => null); if (r) return r; }
+  if (!a.value) { const spare = await site('light?backup=1').catch(() => null); if (spare) return spare; }
   if (a.status === 'rejected') throw a.reason;
   return { source: 'poe', iso, days: [a.value, b.value || null], since: a.value?.since || 0 };
 }
@@ -134,68 +135,22 @@ export async function lookup(street, house) {
   return { kind: 'none', message: clean(o.gav_message) };
 }
 
-/* ───────── Повітряні тривоги: «Повітряна тривога» (ukrainealarm.com), запасне джерело — alerts.in.ua ───────── */
+/* ───────── Повітряні тривоги: «Повітряна тривога» (ukrainealarm.com) ───────── */
 const KINDS = [
   ['air raid', 'Повітряна тривога'], ['artillery', 'Загроза артобстрілу'], ['urban', 'Загроза вуличних боїв'],
   ['chemical', 'Хімічна небезпека'], ['radiation', 'Радіаційна небезпека'], ['nuclear', 'Ядерна небезпека']
 ];
-/** Чим саме загрожують: розділ «THREAT ACTIVITY» звіту. Порядок — від найнебезпечнішого. */
+/** Чим саме загрожують. Порядок — від найнебезпечнішого. */
 const THREATS = [
   [/ballistic/, 'Балістика'], [/hypersonic|kinzhal/, 'Гіперзвукові ракети'], [/mig-?31/, 'Зліт МіГ-31К'], [/missile/, 'Ракети'], [/bomb/, 'Керовані бомби'],
   [/recon/, 'Розвідувальні дрони'], [/drone|uav/, 'Ударні дрони'], [/artillery/, 'Артилерія'], [/aviation|aircraft/, 'Авіація']
 ];
-function threatsOver(body) {
-  const section = body.match(/\n## \d+\. THREAT ACTIVITY([\s\S]*?)(?=\n## |$)/)?.[1] || '';
-  const types = [...section.matchAll(/^- \*\*\d{1,2}:\d{2}\s*[—–-]\s*([^*\n]+)\*\* over [^(\n]*\(([^()\n]+)\)/gm)].filter(m => isPoltava(m[2].trim())).map(m => m[1].toLowerCase());
-  return THREATS.filter(([re], i) => types.some(t => THREATS.findIndex(x => x[0].test(t)) === i)).map(x => x[1]);
-}
 const isPoltava = n => n.startsWith('Полтавськ') || n.includes('м. Полтава') || n === 'Полтава';
 const rank = n => (/громада|Полтава|^Полтавська$/.test(n) ? 0 : n.includes('район') || n === 'Полтавський' ? 1 : 2);
-const levelOf = t => (t.match(/(?:\[\s*|Alert level:\s*)(red|yellow)\b/i)?.[1] || 'red').toLowerCase();
-
-/** null — відповідь не схожа на звіт. Тривога лише в іншому районі області — не в Полтаві. */
-export function parseAlerts(body) {
-  const start = body.indexOf('CURRENT WARNING STATUS');
-  if (start < 0) return null;
-  const rest = body.slice(body.indexOf('\n', start));
-  const stop = rest.search(/\n\s*(?:#{1,6}\s|\d+\.\s+[A-Z])/);
-  const section = stop < 0 ? rest : rest.slice(0, stop);
-  const labels = [...section.matchAll(/\*\*([^*\n]+?)\s*\(([^()*\n]+)\)\*\*/g)];
-  const hits = [];
-  labels.forEach((l, i) => {
-    const entry = section.slice(l.index, labels[i + 1]?.index);
-    const after = entry.slice(l[0].length);
-    const affected = after.match(/\b\d+\s+areas?\s+affected:?/i);
-    if (!affected) {
-      if (isPoltava(l[2].trim())) hits.push({ place: l[2].trim(), entry, level: levelOf(entry) });
-      return;
-    }
-    const list = after.slice(affected.index + affected[0].length).split('The most recent')[0];
-    const whole = list.match(/\[\s*(red|yellow)/i);
-    for (const m of list.matchAll(/\(([^()]*[А-ЯҐЄІЇа-яґєії][^()]*)\)/g)) {
-      if (!isPoltava(m[1].trim())) continue;
-      // «red (…): A, B; yellow (…): C» — рівень найближчої групи перед назвою.
-      const group = [...list.slice(0, m.index).matchAll(/\b(red|yellow)\s*\(/gi)].pop();
-      hits.push({ place: m[1].trim(), entry, level: (whole?.[1] || group?.[1] || 'red').toLowerCase() });
-    }
-  });
-  if (!hits.length) return { active: false };
-  const h = hits.sort((a, b) => rank(a.place) - rank(b.place))[0];
-  const low = h.entry.toLowerCase(), kind = (KINDS.find(k => low.includes(k[0])) || KINDS[0])[1];
-  // Конкретних цілей у звіті може не бути — тоді кажемо, що означає сам рівень; без рівня нічого не вигадуємо.
-  const seen = threatsOver(body), byLevel = h.level === 'yellow' ? 'Загроза дронів' : /\bred\b/.test(low) ? 'Ракети або масована атака' : '';
-  return {
-    threat: kind === KINDS[0][1] ? seen.slice(0, 2).join(', ') || byLevel : '',
-    active: true, level: h.level,
-    place: h.place === 'Полтавський' ? 'Полтавський район' : h.place === 'Полтавська' ? 'Полтавська громада' : h.place,
-    since: h.entry.match(/since\s+(?:[A-Za-z]{3}\s+\d{1,2},\s*)?(\d{1,2}:\d{2})/)?.[1] || null,
-    kind
-  };
-}
 const TYPES = { AIR: 0, ARTILLERY: 1, URBAN_FIGHTS: 2, CHEMICAL: 3, NUCLEAR: 5 };
 /** Номери області, району й громади в ukrainealarm.com. Тривога району лежить і всередині записів його громад, тож дивимося на номер самої тривоги. */
 const ALARM_PLACES = { 19: 'Полтавська область', 109: 'Полтавський район', 1060: 'м. Полтава та Полтавська територіальна громада' };
-/** Відповідь ukrainealarm.com у тому самому вигляді, що й parseAlerts; null — відповідь не схожа на звіт. */
+/** Відповідь ukrainealarm.com → { active, level, place, since, kind, threat }; null — відповідь не схожа на звіт. */
 export function parseAlarm(text) {
   const o = json(text), list = Array.isArray(o) ? o : o?.list, total = Array.isArray(o) ? o.length : o?.total;
   // Десь у країні тривога є завжди. Порожній звіт — радше збій, і «тривоги немає» з нього не випливає.
@@ -213,9 +168,9 @@ export function parseAlarm(text) {
     active: true, level: red ? 'red' : 'yellow', place, since: at ? kyiv(at).hhmm : null, kind: KINDS[TYPES[a.type]]?.[1] || 'Тривога'
   };
 }
+/** Джерело пускає один запит на хвилину, тому його опитує лише сайт. */
 export async function loadAlerts() {
-  try { const a = parseAlarm(await api('alarm', 8000)); if (a) return a; } catch { /* запасне джерело нижче */ }
-  const a = parseAlerts(await api('alerts', 12000));
+  const a = parseAlarm(await api('alarm', 12000));
   if (!a) throw new Error('Невідомий формат звіту');
   return a;
 }
@@ -283,8 +238,8 @@ export async function loadWeather() {
   const q = `latitude=${LAT}&longitude=${LON}&timezone=Europe%2FKyiv&current=`;
   const hourly = 'temperature_2m,weather_code,precipitation_probability,is_day', daily = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset';
   const [w, a] = await Promise.allSettled([
-    get(`https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=${hourly}&daily=${daily}&forecast_days=8&wind_speed_unit=ms`),
-    get(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}european_aqi`)
+    via('weather', `https://api.open-meteo.com/v1/forecast?${q}temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,surface_pressure,is_day&hourly=${hourly}&daily=${daily}&forecast_days=8&wind_speed_unit=ms`),
+    via('air', `https://air-quality-api.open-meteo.com/v1/air-quality?${q}european_aqi`)
   ]);
   if (w.status !== 'fulfilled') throw w.reason;
   const { current: c, hourly: h, daily: d } = json(w.value), aqi = a.status === 'fulfilled' ? json(a.value).current?.european_aqi : null;
@@ -301,7 +256,7 @@ export async function loadWeather() {
   };
 }
 export async function loadCurrency() {
-  const one = async c => json(await get(`https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=${c}&json`))[0];
+  const one = async c => json(await via('rates/' + c.toLowerCase(), `https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=${c}&json`))[0];
   const [usd, eur] = await Promise.all([one('USD'), one('EUR')]);
   return { usd: usd.rate, eur: eur.rate, date: usd.exchangedate };
 }
@@ -353,7 +308,7 @@ function mergeNews(list) {
 export function loadNews(onPart) {
   const rss = (name, source) => api('news/' + name, 15000).then(t => parseRss(t, source));
   return gather([
-    get('https://suspilne.media/poltava/').then(t => parseNews(t).map(n => ({ ...n, source: 'Суспільне', topic: topicOf(n.title, '') }))),
+    via('news/suspilne', 'https://suspilne.media/poltava/').then(t => parseNews(t).map(n => ({ ...n, source: 'Суспільне', topic: topicOf(n.title, '') }))),
     rss('kolo', 'Коло'), Promise.all([rss('hvylia', 'Полтавська хвиля'), api('news/hvylia-foto', 8000).then(parsePhotos, () => ({}))]).then(([l, photos]) => l.map(n => ({ ...n, image: photos[n.url] || n.image }))), rss('0532', '0532.ua')
   ], mergeNews, onPart);
 }
@@ -392,7 +347,7 @@ export const loadPlaces = async () => json(await get('data/places.json', { cache
 /** Тег v1.3.4.3 → «1.3.4c», як у застосунку. */
 const version = tag => { const p = tag.replace(/^v/, '').split('.'); return p.slice(0, 3).join('.') + (p.length > 3 && +p[3] > 0 ? String.fromCharCode(96 + +p[3]) : ''); };
 export async function loadReleases() {
-  return json(await get('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8')).filter(r => !r.draft && !r.prerelease).map(r => {
+  return json(await via('releases', 'https://api.github.com/repos/n1xeooo/ritm/releases?per_page=8')).filter(r => !r.draft && !r.prerelease).map(r => {
     const apk = r.assets.find(a => a.name.endsWith('.apk'));
     return { version: version(r.tag_name), at: Date.parse(r.published_at), apk: safeUrl(apk?.browser_download_url), size: apk?.size, notes: (r.body || '').split('\n').map(l => ({ title: /^\s*#/.test(l), text: l.trim().replace(/^(#+|[-*])\s+/, '') })).filter(n => n.text && !/^-{3,}$/.test(n.text)) };
   });
