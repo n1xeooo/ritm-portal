@@ -90,7 +90,7 @@ export function createPortal({ S, D, esc, ic, card, head, go, more, fail, ago, h
     if (histBusy || (histTried === key && !force)) return;
     histBusy = true; histTried = key; histFail = false;
     const need = dates().filter(d => !(d in H)).reverse();
-    const worker = async () => { for (let d; (d = need.shift());) { try { const s = await X.loadSchedule(d); H[d] = s; } catch { histFail = true; } paint(); } };
+    const worker = async () => { for (let d; (d = need.shift());) { try { H[d] = await X.loadSchedule(d) || S.versions[d]?.at(-1)?.q || null; } catch { histFail = true; } paint(); } };
     await Promise.all([worker(), worker(), worker()]);
     const cut = addDays(kyiv().iso, -31);
     for (const d in H) if (d < cut) delete H[d];

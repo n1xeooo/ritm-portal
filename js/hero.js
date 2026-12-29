@@ -12,7 +12,9 @@ const SEASONS = [
 /** Пора року за київською датою: 0 — зима. */
 const now = () => (+kyiv().iso.slice(5, 7) % 12) / 3 | 0;
 /** Знак «Ритму» з малюнком пори року. До запуску скрипта його ставить рядок у <head> сторінки. */
-export const logo = () => `img/icon-${SEASONS[now()][0]}.svg`;
+export const logo = () => `img/season-${SEASONS[now()][0]}.svg`;
+/** Те саме для сторінки: колір малюнка — під тему сайту. Без #light чи #dark файл дивиться на тему браузера, так працює значок вкладки. */
+export const mark = () => `${logo()}#${document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}`;
 export function createHero({ S, D, ic, esc, card, go, analyze, qName, alertTile, online, paint }) {
   let picked = null;
   const quick = (to, icon, title, text, tone = '') => go(to, `<i>${ic(icon)}</i><span><b>${title}</b><small class="${tone}">${text}</small></span>${ic('right')}`, 'quick');

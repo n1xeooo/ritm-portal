@@ -57,8 +57,20 @@ export function parseSchedule(html, iso) {
   }
   const out = {};
   for (const [q, row] of Object.entries(rows)) if (row.every(x => x !== null)) out[q] = row.join('');
-  return Object.keys(out).length ? out : null;
+  return Object.keys(out).length ? out : calmDay(html, iso);
 }
+/** Замість таблиці обленерго пише «застосування графіка … не прогнозується»: світло весь день. Якщо так вирішили вже протягом дня,
+    відключення до того були справжні: since — з якої половини години діє скасування, а минулий день тоді невідомий (null). */
+function calmDay(html, iso) {
+  const text = html.replace(/<[^>]+>/g, ' ');
+  if (!STATED.test(text) || !/застосування графіка[^.]*не прогнозується/i.test(text)) return null;
+  const u = text.match(new RegExp(`Оновлено:\\s*${STATED.source}\\s+(\\d{1,2}):(\\d{2})`)), day = u && `${u[3]}-${String(MONTHS.indexOf(u[2]) + 1).padStart(2, '0')}-${u[1].padStart(2, '0')}`;
+  if (iso < kyiv().iso && !(day < iso && day)) return null;
+  const out = Object.fromEntries(QUEUES.map(q => [q, '0'.repeat(SLOTS)]));
+  return Object.defineProperty(out, 'since', { value: day === iso ? +u[4] * 2 + (+u[5] >= 30 ? 1 : 0) : 0 });
+}
+/** Графік скасували серед дня: те, що вже минуло, лишаємо з попереднього варіанта. */
+export const keepPast = (row, old, since) => (since && old ? old.slice(0, since) + row.slice(since) : row);
 /** Кидає помилку, якщо сайт не відповів; null — сайт відповів, але графіка немає. */
 export async function loadSchedule(iso) {
   const [y, m, d] = iso.split('-');
@@ -89,7 +101,7 @@ export async function loadLight() {
   const [a, b] = await Promise.allSettled([loadSchedule(iso), loadSchedule(addDays(iso, 1))]);
   if (off && !a.value) { const r = await lapka('light?backup=1').catch(() => null); if (r) return r; }
   if (a.status === 'rejected') throw a.reason;
-  return { source: 'poe', iso, days: [a.value, b.value || null] };
+  return { source: 'poe', iso, days: [a.value, b.value || null], since: a.value?.since || 0 };
 }
 
 /* ───────── Черга за адресою ───────── */
