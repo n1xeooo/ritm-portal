@@ -35,7 +35,7 @@ $handler = {
     'gps/path' = $gps + 'path.php?act=path&id={0}'; 'gps/stops' = $gps + 'stops.php?act=stops&id={0}'
   }
   $mime = @{ '.html' = 'text/html'; '.js' = 'text/javascript'; '.css' = 'text/css'; '.json' = 'application/json'
-    '.webmanifest' = 'application/manifest+json'; '.svg' = 'image/svg+xml'; '.woff2' = 'font/woff2'; '.png' = 'image/png'; '.jpg' = 'image/jpeg' }
+    '.webmanifest' = 'application/manifest+json'; '.svg' = 'image/svg+xml'; '.woff2' = 'font/woff2'; '.png' = 'image/png'; '.webp' = 'image/webp'; '.jpg' = 'image/jpeg' }
   $res = $ctx.Response
   $res.Headers['Cache-Control'] = 'no-store'
   try {
