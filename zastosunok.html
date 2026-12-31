@@ -135,7 +135,54 @@
     .row{grid-template-columns:120px 1fr}
     .rel{grid-template-columns:1fr;gap:8px}
   }
-  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+  /* Презентация: экраны лежат стопкой и сменяются переходом. Класс deck ставит скрипт внизу; без него страница прокручивается как обычная. */
+  @media screen{
+    .deck,.deck body{height:100%;overflow:hidden;overscroll-behavior:none}
+    .deck section{position:fixed;inset:0;min-height:0;padding:0;margin:0;display:block;overflow:hidden;visibility:hidden;z-index:1;will-change:transform,clip-path}
+    .deck section.on,.deck section.under{visibility:visible}
+    .deck section.on{z-index:2}
+    .deck section.over{visibility:visible;z-index:3}
+    .deck .pane{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;overflow:hidden auto;overscroll-behavior:contain;padding:80px 0 60px;scrollbar-width:none;
+      -webkit-mask-image:linear-gradient(transparent 52px,#000 78px,#000 calc(100% - 64px),transparent calc(100% - 36px));mask-image:linear-gradient(transparent 52px,#000 78px,#000 calc(100% - 64px),transparent calc(100% - 36px))}
+    .deck .pane::-webkit-scrollbar{display:none}
+    .deck .mid{margin:auto 0;width:100%}
+    .deck header{position:fixed;z-index:6;transition:color .5s}
+    .deck header .pills a{transition:background .15s,border-color .5s}
+    .deck[data-tone=light] header{color:var(--paper-ink)}
+    .deck[data-tone=light] header .logo i{color:var(--ok2)}
+    .deck[data-tone=light] header .pills a{border-color:rgba(27,31,28,.28)}
+    .deck .hero h1{font-size:clamp(44px,min(8.4vw,10.4vh),124px);margin-top:min(22px,1.6vh)!important}
+    .deck .hero p:not(.ver){margin:min(26px,1.8vh) 0 min(34px,2.2vh)}
+    .deck .ver{margin-top:min(16px,1.2vh)}
+    .deck .phone{width:min(330px,80vw,calc((100vh - 190px)*.45))}
+    .deck .paper .title{font-size:clamp(40px,min(7vw,13vh),100px)}
+    .deck .spec{margin-top:min(60px,6vh)}
+    .deck .row{padding:min(18px,2vh) 0}
+    .deck .paper .giant2{position:absolute;left:-1vw;bottom:-1vw;margin:0}
+    .deck .night h2{font-size:clamp(34px,min(6vw,8.5vh),84px);margin:10px 0 min(48px,3vh)}
+    .deck .feat{padding:min(22px,1.6vh) 0}
+    .deck .shots h2,.deck .news h2{font-size:clamp(36px,min(6vw,10vh),84px);margin-bottom:min(30px,3vh)}
+    .deck .strip{justify-content:safe center;scrollbar-width:none;padding-bottom:10px}
+    .deck .strip::-webkit-scrollbar{display:none}
+    .deck .strip figure{width:clamp(150px,calc((100vh - 400px)*.45),240px)}
+    .deck .final h2{font-size:clamp(46px,min(9vw,17vh),140px)}
+    .deck footer{margin-top:min(110px,10vh)}
+    .ring{position:fixed;z-index:4;border-radius:50%;pointer-events:none;border:3px solid var(--sun);box-shadow:0 0 60px 8px rgba(255,210,90,.55),inset 0 0 60px 8px rgba(108,203,134,.45)}
+    .dots{position:fixed;z-index:6;right:14px;top:50%;transform:translateY(-50%);display:grid;color:var(--text)}
+    .deck[data-tone=light] .dots,.deck[data-tone=light] .next{color:var(--paper-ink)}
+    .dots button,.next{background:none;border:0;color:inherit;cursor:pointer;display:grid;place-items:center}
+    .dots button{width:28px;height:28px}
+    .dots i{width:8px;height:8px;border-radius:8px;background:currentColor;opacity:.35;transition:height .4s,opacity .4s,background .4s}
+    .dots button:hover i{opacity:.8}
+    .dots [aria-current] i{height:24px;opacity:1;background:var(--ok2)}
+    .next{position:fixed;z-index:6;left:50%;bottom:8px;width:44px;height:44px;margin-left:-22px;opacity:.75;transition:opacity .3s}
+    .next:hover{opacity:1}
+    .next[hidden]{display:none}
+    .next svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:nudge 2.4s ease-in-out infinite}
+    @keyframes nudge{50%{transform:translateY(5px)}}
+  }
+  @media screen and (max-width:860px){.deck .dots{right:0}.deck .phone{width:min(300px,68vw)}.deck .hero .wrap{padding-right:30px}}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.next svg{animation:none}}
 </style>
 </head>
 <body>
@@ -145,7 +192,7 @@
   <nav class="pills"><a href="#features">Можливості</a><a href="#news">Що нового</a><a href="./">Відкрити онлайн</a></nav>
 </div></header>
 
-<section class="hero">
+<section class="hero" data-name="Початок">
   <div class="giant disp" aria-hidden="true">Полтава</div>
   <div class="wrap">
     <div>
@@ -166,7 +213,7 @@
   </div>
 </section>
 
-<section class="paper">
+<section class="paper" id="about" data-name="Про застосунок" data-tone="light" data-from="76% 52%">
   <div class="wrap">
     <span class="tag">Про застосунок</span>
     <h2 class="title disp" style="margin-top:18px">Один ритм<br>для всього міста</h2>
@@ -187,7 +234,7 @@
   <div class="giant2 disp" aria-hidden="true">Ритм Ритм</div>
 </section>
 
-<section class="night" id="features">
+<section class="night" id="features" data-name="Можливості" data-from="50% 100%">
   <div class="wrap">
     <div class="center"><span class="tag">Можливості</span></div>
     <h2 class="disp center">Все, що треба,<br>коли <em>світла немає</em></h2>
@@ -212,7 +259,7 @@
   </div>
 </section>
 
-<section class="shots">
+<section class="shots" id="look" data-name="Як це виглядає" data-from="0% 50%">
   <div class="wrap"><span class="tag">Інтерфейс</span><h2 class="disp" style="margin-top:16px">Як це виглядає</h2></div>
   <div class="strip">
     <figure><img src="img/app-home.webp" alt="Головна" loading="lazy"><figcaption>Головна</figcaption></figure>
@@ -222,7 +269,7 @@
   </div>
 </section>
 
-<section class="news" id="news">
+<section class="news" id="news" data-name="Що нового" data-tone="light" data-from="100% 50%">
   <div class="wrap">
     <span class="tag">Оновлення</span>
     <h2 class="disp" style="margin-top:16px">Що нового</h2>
@@ -230,7 +277,7 @@
   </div>
 </section>
 
-<section class="final">
+<section class="final" id="get" data-name="Завантажити" data-from="50% 100%">
   <div class="wrap center">
     <h2 class="disp">Знайте,<br>коли буде <span>світло</span></h2>
     <a class="btn" href="https://github.com/n1xeooo/ritm/releases/latest" id="dl2">⬇ Завантажити «Ритм»</a>
@@ -248,6 +295,8 @@ function display(tag){
   return p.length > 3 && +p[3] > 0 ? p.slice(0,3).join('.') + String.fromCharCode(96 + +p[3]) : p.slice(0,3).join('.');
 }
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+// Разметка GitHub в описании выпуска: **жирный** остаётся жирным, знаки кода и ссылок убираем
+const rich = s => esc(s).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`/g, '');
 fetch('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=5')
   .then(r => r.ok ? r.json() : Promise.reject(r.status))
   .then(list => {
@@ -262,13 +311,113 @@ fetch('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=5')
       const items = (r.body || '').split('\n').map(l => l.replace(/^[-*#]+\s*/,'').trim()).filter(Boolean);
       const date = new Date(r.published_at).toLocaleDateString('uk-UA');
       return `<div class="rel"><div><div class="v">${display(r.tag_name)}</div><div class="d">${date}</div></div>
-        <ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`;
+        <ul>${items.map(i => `<li>${rich(i)}</li>`).join('')}</ul></div>`;
     }).join('');
   })
   .catch(() => {
     document.getElementById('releases').innerHTML =
       '<p class="muted">Не вдалося завантажити список. <a href="https://github.com/n1xeooo/ritm/releases">Усі версії на GitHub</a></p>';
   });
+/* ── Переходы между экранами ──
+   Вперёд: новый экран раскрывается кругом света, прежний отступает в темноту. Назад: круг закрывается.
+   Если экран выше окна, сначала прокручивается его содержимое, и только с края начинается переход. */
+(() => {
+  const root = document.documentElement, slides = [...document.querySelectorAll('section')];
+  if (!slides[0].animate || !('inert' in slides[0])) return; // старый браузер: обычная прокрутка
+  const calm = matchMedia('(prefers-reduced-motion:reduce)'), EASE = 'cubic-bezier(.7,0,.2,1)', TIME = 950;
+  const panes = slides.map(s => {
+    const pane = document.createElement('div'), mid = document.createElement('div');
+    pane.className = 'pane'; mid.className = 'mid';
+    mid.append(...[...s.children].filter(e => !e.matches('.giant,.giant2')));
+    pane.append(mid); s.append(pane); return pane;
+  });
+  let at = 0, busy = false;
+
+  const dots = document.createElement('nav'); dots.className = 'dots'; dots.setAttribute('aria-label', 'Екрани презентації');
+  slides.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.title = s.dataset.name; b.setAttribute('aria-label', s.dataset.name); b.append(document.createElement('i')); b.onclick = () => go(i); dots.append(b); });
+  const next = document.createElement('button'); next.type = 'button'; next.className = 'next'; next.setAttribute('aria-label', 'Далі');
+  next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>'; next.onclick = () => step(1);
+  document.body.append(dots, next);
+
+  const point = i => [...dots.children].forEach((b, n) => (n === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  function mark(i) {
+    at = i;
+    slides.forEach((s, n) => { s.classList.toggle('on', n === i); s.inert = n !== i; });
+    point(i);
+    next.hidden = i === slides.length - 1;
+    root.dataset.tone = slides[i].dataset.tone || 'dark';
+    history.replaceState(null, '', slides[i].id ? '#' + slides[i].id : location.pathname + location.search);
+  }
+  /** Содержимое появляется по очереди вслед за светом. */
+  function enter(s, back) {
+    const h = innerHeight, list = [...s.querySelectorAll('.tag,h1,h2,.hero p,.cta,.phone,.about p,.row,.feat,figure,.rel,.final .btn,footer')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < h; });
+    list.forEach((e, i) => e.animate([{ opacity: 0, transform: `translateY(${back ? -26 : 34}px)` }, { opacity: 1, transform: 'none' }], { duration: 620, delay: (back ? 120 : 300) + Math.min(i, 12) * 45, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
+  }
+  async function go(i) {
+    if (busy || i === at || !slides[i]) return;
+    busy = true;
+    const back = i < at, from = slides[at], to = slides[i], top = back ? from : to, under = back ? to : from;
+    panes[i].scrollTop = back ? panes[i].scrollHeight : 0;
+    top.classList.add('over'); under.classList.add('under');
+    root.dataset.tone = to.dataset.tone || 'dark'; point(i);
+    const all = [];
+    if (calm.matches) all.push(top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, direction: back ? 'reverse' : 'normal', fill: 'both' }));
+    else {
+      const [x, y] = top.dataset.from.split(' ').map((v, n) => parseFloat(v) / 100 * (n ? innerHeight : innerWidth));
+      const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 4, o = { duration: TIME, easing: EASE, fill: 'both', direction: back ? 'reverse' : 'normal' };
+      const ring = document.createElement('div'); ring.className = 'ring';
+      Object.assign(ring.style, { left: x - R + 'px', top: y - R + 'px', width: 2 * R + 'px', height: 2 * R + 'px' }); document.body.append(ring);
+      all.push(top.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }], o),
+        under.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.9)', opacity: .25 }], o),
+        ring.animate([{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(1)', opacity: .5 }], o));
+      enter(to, back);
+      all[2].finished.finally(() => ring.remove());
+    }
+    await Promise.allSettled(all.map(a => a.finished));
+    mark(i);
+    top.classList.remove('over'); under.classList.remove('under'); all.forEach(a => a.cancel());
+    busy = false;
+  }
+  /** Есть ли куда прокручивать сам экран. */
+  const room = d => { const p = panes[at]; return d > 0 ? p.scrollTop + p.clientHeight < p.scrollHeight - 2 : p.scrollTop > 2; };
+  const step = d => (room(d) ? panes[at].scrollBy({ top: d * innerHeight * .8, behavior: calm.matches ? 'auto' : 'smooth' }) : go(at + d));
+
+  // Колесо и тачпад: одно движение — один переход; инерция после него не листает дальше.
+  let last = 0, edge = false, used = 0;
+  addEventListener('wheel', e => {
+    if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+    const d = Math.sign(e.deltaY), now = performance.now(), fresh = now - last > 160; last = now;
+    if (busy) { e.preventDefault(); return; }
+    if (fresh) { edge = !room(d); used = 0; }
+    if (room(d)) { if (used) e.preventDefault(); else if (!panes[at].contains(e.target)) panes[at].scrollTop += e.deltaY; return; }
+    e.preventDefault();
+    if (edge && (!used || now - used > 1500)) { used = now; go(at + d); }
+  }, { passive: false });
+
+  let touch = null;
+  addEventListener('touchstart', e => { touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, up: !room(1), down: !room(-1), way: 0 } : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!touch) return;
+    const dx = e.touches[0].clientX - touch.x, dy = e.touches[0].clientY - touch.y;
+    if (!touch.way && Math.hypot(dx, dy) > 6) touch.way = Math.abs(dx) > Math.abs(dy) ? 2 : (dy < 0 ? touch.up && at < slides.length - 1 : touch.down && at > 0) ? 1 : 2;
+    if ((touch.way === 1 || busy) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  addEventListener('touchend', e => { if (touch?.way === 1) { const dy = e.changedTouches[0].clientY - touch.y; if (Math.abs(dy) > 45) go(at - Math.sign(dy)); } touch = null; });
+  addEventListener('touchcancel', () => { touch = null; });
+
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === ' ' && e.target.closest?.('button')) return;
+    const d = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (d) { e.preventDefault(); step(d); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); go(e.key === 'Home' ? 0 : slides.length - 1); }
+  });
+  const byHash = () => slides.findIndex(s => s.id && '#' + s.id === location.hash);
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); go(slides.findIndex(s => '#' + s.id === a.getAttribute('href'))); });
+  addEventListener('hashchange', () => { const i = byHash(); if (i >= 0) go(i); });
+
+  root.classList.add('deck'); scrollTo(0, 0);
+  mark(Math.max(0, byHash()));
+})();
 </script>
 </body>
 </html>
