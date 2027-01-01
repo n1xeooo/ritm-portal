@@ -46,7 +46,7 @@ function near(a, b) {
 }
 /** Набране → що шукати і які ще є варіанти. guess: false — слово невідоме, шукаємо як написано. */
 export function complete(q) {
-  const s = flat(q);
+  const s = flat(globalThis.ritmFind?.(q) || q); // англійською: «milk» → «Молоко»
   if (!s) return { word: '', more: [], guess: false };
   const exact = LIST.filter(w => w.keys.includes(s)), named = LIST.filter(w => !exact.includes(w) && w.keys[0].startsWith(s)), starts = [...named, ...LIST.filter(w => !exact.includes(w) && !named.includes(w) && w.keys.some(k => k.startsWith(s)))];
   // Слово всередині назви («папір» → «Туалетний папір») — після тих, що з нього починаються.

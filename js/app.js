@@ -13,6 +13,8 @@ import { createPortal } from './portal.js';
 import { createPrices, BASKET_DEFAULT } from './prices.js';
 
 const { QUEUES, SLOTS, kyiv, addDays, dm, slotTime } = X;
+/** Англійською сторінку перекладає js/en.js, коли обрано цю мову. tr — для тексту поза сторінкою. */
+const EN = document.documentElement.lang === 'en', tr = s => globalThis.ritmT?.(s) ?? s;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
@@ -42,7 +44,7 @@ let route = '', day = 'today', cinemaDay = null, cinemaAll = false, editing = fa
  gridOpen = false, pastOpen = false, stopView = null, last = '', tipSeed = Math.random() * 1000 | 0;
 
 /* ───────── Іконки ───────── */
-const I = {
+const I = { globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18',
   home: 'M4 11 12 4l8 7v9h-5v-5H9v5H4z', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   sliders: 'M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3M15 5v4M9 10v4M15 15v4', edit: 'm4 20 1-4L16 5l3 3L8 19zM14 7l3 3', down: 'm6 9 6 6 6-6', right: 'm9 6 6 6-6 6',
   left: 'm15 6-6 6 6 6', up: 'm6 15 6-6 6 6', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2', bulb: 'M9 17h6M10 20h4M8.5 14a6 6 0 1 1 7 0c-.6.5-.9 1.200-1 3h-5c-.1-1.800-.4-2.500-1-3z',
@@ -205,9 +207,10 @@ function isQuiet(h = kyiv().h) {
   return S.quietFrom < S.quietTo ? h >= S.quietFrom && h < S.quietTo : h >= S.quietFrom || h < S.quietTo;
 }
 async function notify(title, body, tag, loud = false) {
+  title = tr(title); body = tr(body);
   if (tag !== 'alert' || !alertNow()?.active) toast(`${title}${/[!?.]$/.test(title) ? "" : "."} ${body.split('\n')[0]}`);
   if (!S.notify || !canNotify()) return;
-  const opts = { body, tag, icon: logo(), lang: 'uk', renotify: true, requireInteraction: loud };
+  const opts = { body, tag, icon: logo(), lang: EN ? 'en' : 'uk', renotify: true, requireInteraction: loud };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) await reg.showNotification(title, opts); else new Notification(title, opts);
@@ -558,8 +561,9 @@ const sw = (key, title, text = '', disabled = false) => `<button class="item sw"
 const chips = (key, list) => `<div class="row chips">${list.map(([v, n]) => `<button class="chip" data-act="set" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(S[key]) === String(v)}">${n}</button>`).join('')}</div>`;
 const entry = (to, icon, title, text) => go(to, `${ic(icon, 'acc')}<span>${title}<small>${text}</small></span>${ic('right')}`, 'item');
 const viewSettings = () => card(entry('nal/cherha', 'pin', 'Черга та місця', `${S.onboarded ? esc(qName(S.queue)) : 'Не обрано'} · місць: ${S.places.length}`) + entry('nal/spov', 'bell', 'Сповіщення', S.notify && canNotify() ? 'Увімкнено, поки сайт відкрито' : 'Вимкнено')
-  + entry('nal/vyhliad', 'palette', 'Вигляд', 'Тема, колір, скло')
+  + entry('nal/vyhliad', 'palette', 'Вигляд', 'Тема, колір, скло, мова')
   + entry('nal/dani', 'refresh', 'Оновлення та дані', S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося') + entry('nal/pro', 'info', 'Про «Ритм»', 'Джерела, приватність, застосунок для Android'), 'narrow');
+const langCard = () => { let own = ''; try { own = localStorage.ritmLang || ''; } catch { /* вибору немає */ } return card(`${head('globe', 'Мова')}<div class="row chips">${[['', 'Мова пристрою'], ['uk', 'Українська'], ['en', 'English']].map(([v, n]) => `<button class="chip" data-act="lang" data-v="${v}" aria-pressed="${own === v}"${v ? ' translate="no"' : ''}>${n}</button>`).join('')}</div>${EN ? '<p class="muted small">Новини, вулиці й назви товарів показуємо мовою джерела.</p>' : ''}`); };
 const hoursList = v => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === v ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
 const SUB = {
   cherha: ['Черга та місця', () => (!S.onboarded ? pickCard() : card(`${head('bulb', 'Основна черга')}<p class="big">${esc(qName(S.queue))}</p><p class="muted">Її графік — у розділі «Світло», на головній та в нагадуваннях.</p><div class="row"><button class="btn soft" data-act="queues">Змінити</button><button class="btn ghost" data-act="address">Знайти за адресою</button><button class="btn ghost" data-act="forget">Не стежити за світлом</button></div>`))
@@ -570,7 +574,7 @@ const SUB = {
     + card(`${head('bulb', 'Світло')}${sw('nLight', 'Нагадувати про перемикання', 'Перед вимкненням і увімкненням світла', off)}<p class="muted">За скільки хвилин</p>${chips('lead', [5, 10, 15, 30, 60].map(n => [n, n]))}${sw('nChanges', 'Зміни графіка', 'Коли графік змінюється або виходить на завтра', off)}${sw('nEmergency', 'Аварійні вимкнення', 'Навіть у тихі години', off)}${sw('nMorning', 'Зведення на сьогодні', 'Зранку: скільки вимкнень сьогодні', off)}${sw('nTomorrow', 'Зведення на завтра', 'Увечері: скільки вимкнень і коли', off)}`)
     + card(`${head('warn', 'Тривоги й новини')}${sw('nAlerts', 'Повітряні тривоги', 'Не єдине джерело: зважайте на сирени', off)}${sw('nNews', 'Новини Полтави', '', off)}`)
     + card(`${sw('quiet', 'Тихі години', 'Сповіщення про світло й новини не надходять, а зміни графіка чекають ранку')}${S.quiet ? `<div class="row"><label class="select">Тиша з<select data-act="num" data-k="quietFrom">${hoursList(S.quietFrom)}</select></label><label class="select">до<select data-act="num" data-k="quietTo">${hoursList(S.quietTo)}</select></label></div>${S.quietFrom === S.quietTo ? '<p class="t-warn small">Початок і кінець збігаються — тиша не діє.</p>' : ''}` : ''}<button class="btn ghost" data-act="testNotify" ${off ? 'disabled' : ''}>Надіслати тестове сповіщення</button>`); }],
-  vyhliad: ['Вигляд', () => card(`${head('palette', 'Тема')}<div class="themes">${[['light', 'Світла'], ['dark', 'Темна'], ['system', 'Як у системі']].map(([v, n]) => `<button data-act="set" data-k="theme" data-v="${v}" aria-pressed="${S.theme === v}">${themeArt(v)}<span>${n}</span></button>`).join('')}</div><p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
+  vyhliad: ['Вигляд', () => langCard() + card(`${head('palette', 'Тема')}<div class="themes">${[['light', 'Світла'], ['dark', 'Темна'], ['system', 'Як у системі']].map(([v, n]) => `<button data-act="set" data-k="theme" data-v="${v}" aria-pressed="${S.theme === v}">${themeArt(v)}<span>${n}</span></button>`).join('')}</div><p class="muted">Колір</p><div class="row swatches">${ACCENTS.map(([n, c], i) => `<button data-act="set" data-k="accent" data-v="${i}" aria-pressed="${S.accent === i}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join('')}</div>
     ${sw('amoled', 'Чорний фон у темній темі', 'Економить заряд на OLED-екранах')}${sw('glass', 'Ефект скла', 'Вимкніть на слабкому пристрої')}${sw('reportsOn', 'Звірка з реальністю', 'Відмітки «світло є / немає» на головній: наскільки точний графік')}`)],
   dani: ['Оновлення та дані', () => card(`${head('refresh', 'Графік')}<p class="muted">Основне джерело — сайт АТ «Полтаваобленерго». Якщо він не відповідає, графік дає «Лапка Світла».${S.fetchedAt && S.source ? ` Зараз показано графік ${S.source === 'lapka' ? 'з «Лапки Світла»' : 'із сайту обленерго'}.` : ''} Поки сторінка відкрита, графік перевіряється щохвилини, у фоновій вкладці — раз на 3 хвилини.</p><p>${S.fetchedAt ? `Оновлено ${ago(S.fetchedAt)}` : 'Ще не оновлювалося'}${D.schedule.error ? ' · <span class="t-warn">остання спроба невдала</span>' : ''}</p><button class="btn soft" data-act="refresh">Оновити зараз</button>`)
     + card(`${head('trash', 'Дані на пристрої')}<p class="muted">Черга, місця, налаштування й відмітки зберігаються лише в цьому браузері.</p><button class="btn ghost" data-act="reset">Стерти дані «Ритму»</button>`)],
@@ -606,7 +610,7 @@ function screen() {
     transport: { nav: 'transport', title: 'Транспорт', html: viewTransport },
     ukryttia: { nav: 'dovidnyk', title: 'Укриття', back: 'dovidnyk', mount: mountShelters }, ihry: { nav: 'svitlo', title: 'Ігри', back: 'svitlo', html: () => `<div class="narrow col">${viewGames()}</div>` },
     dovidnyk: { nav: 'dovidnyk', title: 'Довідник', html: () => alertCard() + v.dovidnyk() }, zastosunok: { nav: 'zastosunok', title: 'Застосунок', html: v.zastosunok },
-    dopomoha: { nav: 'dopomoha', title: 'Допомога', html: v.dopomoha }, menu: { nav: 'menu', title: 'Усі розділи', html: v.menu }, nal: { nav: 'nal', title: 'Налаштування', html: viewSettings }
+    dopomoha: { nav: 'dopomoha', title: 'Допомога', html: v.dopomoha }, menu: { nav: 'menu', title: 'Усі розділи', html: () => v.menu() + langCard() }, nal: { nav: 'nal', title: 'Налаштування', html: viewSettings }
   }[a] || { nav: '', html: viewHome };
 }
 const SKIES = [['auto', 'за погодою', 'cloud'], ['snow', 'сніг', 'snow'], ['rain', 'дощ', 'rain'], ['off', 'вимкнено', 'nosky']];
@@ -665,7 +669,7 @@ function put(el, html) {
   const f = el.contains(document.activeElement) ? document.activeElement : null;
   if (f?.matches('input, select')) { f.addEventListener('blur', () => setTimeout(paint, 300), { once: true }); return; }
   const key = f && (f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.k ? `[data-k="${f.dataset.k}"]` : ''}${f.dataset.v != null ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''}` : f.getAttribute('href') ? `[href="${CSS.escape(f.getAttribute('href'))}"]` : null);
-  if (el.firstChild) { const t = document.createElement('template'); t.innerHTML = html; morph(el, t.content); } else el.innerHTML = html;
+  if (el.firstChild) { const t = document.createElement('template'); t.innerHTML = html; globalThis.ritmTranslate?.(t.content); morph(el, t.content); } else el.innerHTML = html;
   el.src = html;
   const again = key && $(key, el);
   if (again && again !== document.activeElement) again.focus({ preventScroll: true });
@@ -758,7 +762,7 @@ const closeDialog = () => dlg.close();
 dlg.addEventListener('close', () => { dialog = null; dlg.innerHTML = ''; paint(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) closeDialog(); });
 const dhead = (t, sub = '', close = true) => `<div class="dhead"><div><h2>${t}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div>${close ? `<button class="icon box" data-act="close" aria-label="Закрити">${ic('x')}</button>` : ''}</div>`;
-const queueGrid = cur => `<div class="queues">${QUEUES.map(q => { const a = analyze(q); return `<button data-act="pick" data-v="${q}" aria-pressed="${q === cur}">${q}${a ? `<small class="${a.off ? 't-danger' : 't-ok'}">${a.off ? 'немає' : 'є світло'}</small>` : ''}</button>`; }).join('')}</div>`;
+const queueGrid = cur => `<div class="queues">${QUEUES.map(q => { const a = analyze(q); return `<button data-act="pick" data-v="${q}" aria-pressed="${q === cur}">${q}${a ? `<small class="${a.off ? 't-danger' : 't-ok'}">${a.off ? (EN ? 'power off' : 'немає') : 'є світло'}</small>` : ''}</button>`; }).join('')}</div>`;
 const pickQueue = () => openDialog({
   draw() {
     dlg.innerHTML = dhead('Черга', 'Для якої черги показувати графік') + (S.places.length ? `<h3>Мої місця</h3>${S.places.map(p => `<button class="item" data-act="pick" data-v="${p.queue}"><span><b>${esc(p.label)}</b></span><em>${p.queue}</em></button>`).join('')}` : '') + `<h3>Усі черги</h3>${queueGrid(S.onboarded ? S.queue : null)}
@@ -855,7 +859,7 @@ const ACT = {
     S.reports = [...S.reports.filter(r => Date.now() - r.at < 30 * DAY), { at: Date.now(), queue: S.queue, off, kind, min: Math.round(min) }]; save(); paint();
   },
   async share(iso) {
-    const s = slotsOf(iso, S.queue), text = `Черга ${S.queue} · ${dm(iso)}\nБез світла ${hours(count(s, '1'))}: ${outText(s)}\n${location.origin}${location.pathname}`;
+    const s = slotsOf(iso, S.queue), text = [`Черга ${S.queue} · ${dm(iso)}\nБез світла ${hours(count(s, '1'))}: ${outText(s)}`].map(x => x.split('\n').map(tr).join('\n')) + `\n${location.origin}${location.pathname}`;
     if (navigator.share) { try { await navigator.share({ text }); } catch { /* скасували */ } } else copy(text, 'Графік скопійовано');
   },
   async toggle(k) {
@@ -865,11 +869,13 @@ const ACT = {
     save(); look(); paint();
   },
   set(v, el) { const k = el.dataset.k; S[k] = typeof DEFAULTS[k] === 'number' ? +v : v; save(); if (k === 'theme' || k === 'accent') lookFrom(el); else { look(); paint(); } },
+  /** '' — мова пристрою; без значення — інша мова. */
+  lang(v) { try { if (v === '') delete localStorage.ritmLang; else localStorage.ritmLang = v || (EN ? 'uk' : 'en'); } catch { /* без сховища вибір не запам'ятати */ } location.reload(); },
   mode(_, el) { S.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; save(); lookFrom(el); },
   placeBell(i) { S.places[i].notify = !S.places[i].notify; save(); paint(); },
   placeDel(i) { const [p] = S.places.splice(i, 1); save(); paint(); toast(`Місце «${p.label}» видалено`); },
   testNotify: () => notify('Ритм', 'Сповіщення працюють', 'test'),
-  reset() { if (!confirm('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?')) return; wiped = true; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
+  reset() { if (!confirm(tr('Стерти чергу, місця, налаштування й відмітки «Ритму» в цьому браузері?'))) return; wiped = true; Object.keys(localStorage).filter(k => k.startsWith('ritm')).forEach(k => localStorage.removeItem(k)); location.hash = ''; location.reload(); }
 };
 /** Списки <details> розкриваються й закриваються плавно; повторне натискання розвертає рух із того ж місця. */
 const folding = new WeakMap();
@@ -931,6 +937,7 @@ addEventListener('online', () => { for (const k in D) D[k].tried = 0; schedule()
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); } });
 
 look();
+if (EN) for (const b of document.querySelectorAll('#top .lang, .langfoot')) { const name = 'Українська'; b.textContent = b.classList.contains('lang') ? 'УК' : name; b.lang = 'uk'; b.title = name; b.setAttribute('aria-label', name); }
 navigate();
 setInterval(tick, 1000);
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ритм для Android — графіки відключень світла в Полтаві</title>
+<script>/* Мова: вибір людини або мова пристрою. Українська — для uk, ru, be і для пошукових роботів, решта бачить англійську (js/en.js). */
+(function(d,l){try{l=localStorage.ritmLang}catch(e){}if(!l)l=/^(uk|ru|be)\b/i.test(navigator.language)||/bot|crawl|spider|slurp/i.test(navigator.userAgent)?'uk':'en';if(l=='en'){d.lang='en';document.write('<script type="module" src="js/en.js"><\/script>');setTimeout(function(){d.dataset.ready=''},4000)}})(document.documentElement)</script>
 <meta name="description" content="Застосунок для Android: графіки відключень світла в Полтаві, нагадування, тривоги й укриття, транспорт і новини міста.">
 <meta property="og:title" content="Ритм для Android — графіки відключень світла в Полтаві">
 <meta property="og:description" content="Застосунок для Android: графіки відключень світла в Полтаві, нагадування, тривоги й укриття, транспорт і новини міста.">
@@ -19,6 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+  html[lang=en]:not([data-ready]) body{visibility:hidden}
   /* Стиль по мотивам Sonik (Behance): узкий капс, огромные фоновые слова, светлый блок-«паспорт», тёмные блоки со свечением.
      Цвета — из приложения: изумрудный, жёлтый, коралловый. */
   :root{
@@ -131,7 +134,7 @@
     .hero .wrap,.spec,.feats{grid-template-columns:1fr}
     .hero{padding-top:100px}.phone{margin-top:40px}
     .chip.a{left:-14px}.chip.b{right:-10px}
-    .pills a:not(:last-child){display:none}
+    .pills a:nth-child(-n+2){display:none}
     .row{grid-template-columns:120px 1fr}
     .rel{grid-template-columns:1fr;gap:8px}
   }
@@ -189,7 +192,7 @@
 
 <header><div class="wrap">
   <a class="logo" href="./" style="text-decoration:none">ритм<i>.</i></a>
-  <nav class="pills"><a href="#features">Можливості</a><a href="#news">Що нового</a><a href="./">Відкрити онлайн</a></nav>
+  <nav class="pills"><a href="#features">Можливості</a><a href="#news">Що нового</a><a href="./">Відкрити онлайн</a><a href="#" id="lang" translate="no" role="button" lang="en">EN</a></nav>
 </div></header>
 
 <section class="hero" data-name="Початок">
@@ -289,6 +292,8 @@
 </section>
 
 <script>
+(() => { const b = document.getElementById('lang'), en = document.documentElement.lang === 'en'; if (en) { b.textContent = 'УК'; b.lang = 'uk'; } b.setAttribute('aria-label', en ? 'Українська' : 'English');
+  b.onclick = e => { e.preventDefault(); e.stopPropagation(); try { localStorage.ritmLang = en ? 'uk' : 'en'; } catch { /* без сховища вибір не запам'ятати */ } location.reload(); }; })();
 // Тег v1.3.4.3 → «1.3.4c», как UpdateChecker.display в приложении
 function display(tag){
   const p = tag.replace(/^v/,'').split('.');

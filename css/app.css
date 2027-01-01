@@ -351,3 +351,7 @@ details > :not(summary) { transition: opacity var(--mid) } details[data-closing]
 .story-line { list-style: none; display: grid } .story-line li { position: relative; display: grid; grid-template-columns: 86px 1fr; gap: 14px; padding: 9px 0 } .story-line b { font: 700 16px/1.4 var(--display); color: var(--accent) } .story-line li + li { border-top: 1px solid var(--rim) }
 .card.dish { padding: 0 } .dish > * { margin: 0 } .dish > div { padding: 18px } .dish .head { margin-bottom: 8px } .dish .credit { display: block; margin-top: 12px; text-align: left } @media (min-width: 720px) { .card.dish { display: grid; grid-template-columns: 1fr 1.2fr } .dish > img { height: 100%; aspect-ratio: auto; min-height: 0 } }
 #foot address { display: grid; justify-items: start; gap: 2px; margin-top: 14px; font-style: normal } #foot address b { color: var(--text); font-weight: 600 } #foot address a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--accent); text-decoration: none } #foot address .ic { width: 18px; height: 18px } @media (hover: hover) { #foot address a:hover { text-decoration: underline } }
+/* Мова: доки англійська не підготовлена, сторінку не показуємо, щоб тексти не мерехтіли */
+html[lang=en]:not([data-ready]) body { visibility: hidden }
+.icon.lang { font-size: 14px; font-weight: 700 } @media (max-width: 719px), (min-width: 1040px) and (max-width: 1339px) { .icon.lang { display: none } }
+.langfoot { margin-top: 10px }
