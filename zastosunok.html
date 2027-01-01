@@ -297,7 +297,7 @@ function display(tag){
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 // Разметка GitHub в описании выпуска: **жирный** остаётся жирным, знаки кода и ссылок убираем
 const rich = s => esc(s).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`/g, '');
-fetch('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=5')
+fetch('https://api.github.com/repos/n1xeooo/ritm/releases?per_page=2')
   .then(r => r.ok ? r.json() : Promise.reject(r.status))
   .then(list => {
     const latest = list[0];
